@@ -27,7 +27,7 @@
 
   function draw(canvas, { match, player, image, big, badge }) {
     const c = canvas.getContext("2d"),
-      j = match.jugadores[player.nombre];
+      j = match.jugadores[player.id];
     const text = (t, x, y, size, color = "#fff", max = 960, align = "left") => {
       c.font = `italic 800 ${size}px ${FONT}`;
       c.fillStyle = color;
@@ -146,11 +146,11 @@
 
   function open(match, players) {
     const rated = players
-      .filter((p) => match.jugadores[p.nombre])
+      .filter((p) => match.jugadores[p.id])
       .map((p) => ({
         p,
-        note: root.Ratings.overall(p.posicion, root.Ratings.player(p.nombre, [match]).scores),
-        pts: DATA[0][1](match.jugadores[p.nombre]),
+        note: root.Ratings.match(p.id, match),
+        pts: DATA[0][1](match.jugadores[p.id]),
       }))
       .sort((a, b) => b.note - a.note || b.pts - a.pts);
     if (!rated.length) return alert("Todavía no hay acciones anotadas.");
@@ -167,7 +167,7 @@
       chips.replaceChildren(
         ...DATA.map(([label, get], i) => {
           const b = btn(
-            `${get(match.jugadores[state.player.nombre])} ${label}`,
+            `${get(match.jugadores[state.player.id])} ${label}`,
             i === state.big ? "solid" : "plain",
             () => {
               state.big = i;

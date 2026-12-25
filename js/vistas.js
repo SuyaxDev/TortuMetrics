@@ -14,19 +14,18 @@
       a = m >= 9 ? y : y - 1;
     return `${a}/${String(a + 1).slice(2)}`;
   };
-  const counts = (matches, name, key) =>
+  const counts = (matches, id, key) =>
     root.Importer.ACTIONS[key].map((_, i) =>
       matches.reduce(
         (sum, m) =>
-          sum +
-          (name ? [m.jugadores[name] || {}] : Object.values(m.jugadores)).reduce((a, j) => a + (j[key]?.[i] || 0), 0),
+          sum + (id ? [m.jugadores[id] || {}] : Object.values(m.jugadores)).reduce((a, j) => a + (j[key]?.[i] || 0), 0),
         0,
       ),
     );
   const all = (list) => list.reduce((a, b) => a + b, 0);
   const pct = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : "—");
   // Puntos anotados: aces, ataques y bloqueos directos.
-  const scored = (matches, name) => ["saque", "ataque", "bloqueo"].reduce((a, k) => a + counts(matches, name, k)[0], 0);
+  const scored = (matches, id) => ["saque", "ataque", "bloqueo"].reduce((a, k) => a + counts(matches, id, k)[0], 0);
   const card = (label, value, sub) =>
     h("div", "kpi", h("span", "", label), h("strong", "", String(value)), h("small", "", sub || ""));
   const initials = (name) =>
@@ -48,7 +47,10 @@
     return box;
   };
 
-  // Mejor nota ponderada en los 7 días que terminan en el último partido.
+  const decimal = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+  const change = (n) => (n > 0 ? `+${decimal(n)}` : decimal(n));
+
+  // Best average match rating in the 7 days ending on the last match. Overall grades do not count.
   function weeklyMvp(matches, players) {
     const last = matches
       .map((m) => m.fecha)
@@ -57,29 +59,30 @@
     const week = matches.filter((m) => Date.parse(last) - Date.parse(m.fecha) < 7 * 864e5);
     let rated = players
       .map((p) => {
-        const r = root.Ratings.player(p.nombre, week);
+        const r = root.Ratings.player(p.id, week);
+        const ratings = week.map((m) => root.Ratings.match(p.id, m)).filter((x) => x !== null);
         return {
           p,
           r,
           week,
-          note: root.Ratings.overall(p.posicion, r.scores),
+          note: all(ratings) / ratings.length,
           n: all(Object.values(r.actions)),
-          pts: scored(week, p.nombre),
+          pts: scored(week, p.id),
         };
       })
-      .filter((x) => x.note !== null);
+      .filter((x) => x.n > 0);
     if (rated.some((x) => x.n >= 5)) rated = rated.filter((x) => x.n >= 5);
     return rated.sort((a, b) => b.note - a.note || b.pts - a.pts)[0];
   }
 
-  // Matches of the most recent season.
-  function latestSeason(matches) {
-    const year = matches
-      .map((m) => season(m.fecha))
-      .sort()
-      .pop();
-    return matches.filter((m) => season(m.fecha) === year);
-  }
+  // Seasons with matches or adjustments, most recent first.
+  const seasons = (matches) =>
+    [...new Set([...matches, ...root.Adjustments.all()].map((x) => season(x.fecha)))].sort().reverse();
+  const seasonGrades = (p, matches, year) => {
+    const inYear = (x) => season(x.fecha) === year;
+    return root.Ratings.grades(p, matches.filter(inYear), root.Adjustments.all().filter(inYear));
+  };
+  const currentGrades = (p, matches) => seasonGrades(p, matches, seasons(matches)[0]);
 
   function home(matches, players, stats) {
     const year = matches
@@ -113,14 +116,9 @@
         photo(p, "mvp-photo"),
         h("h3", "", p.nombre),
         h("p", "hint", [p.posicion, `${r.played} de ${week.length} partidos`].filter(Boolean).join(" · ")),
-        h("div", "pair-kpi", card("Nota", note, "sobre 100"), card("Puntos", pts, "en la semana")),
+        h("div", "pair-kpi", card("Valoración", decimal(note), "sobre 10"), card("Puntos", pts, "en la semana")),
         ...stats.map((s) =>
-          h(
-            "div",
-            "line",
-            h("span", "", s.label),
-            h("b", "", r.scores[s.key] === null ? "—" : String(r.scores[s.key])),
-          ),
+          h("div", "line", h("span", "", s.label), h("b", "", r.actions[s.key] ? change(r.effects[s.key]) : "—")),
         ),
       );
     } else mvp.append(h("p", "hint", "Aparecerá al grabar el primer partido."));
@@ -156,17 +154,18 @@
   }
 
   let chosen = null;
-  function player(box, p, stats, matches, onPhoto) {
-    const years = [...new Set(matches.map((m) => season(m.fecha)))].sort().reverse();
+  function player(box, p, stats, matches, actions) {
+    const years = seasons(matches);
     const year = years.includes(chosen) ? chosen : years[0];
     const list = matches
-      .filter((m) => season(m.fecha) === year && m.jugadores[p.nombre])
+      .filter((m) => season(m.fecha) === year && m.jugadores[p.id])
       .sort((a, b) => a.fecha.localeCompare(b.fecha));
-    const r = root.Ratings.player(p.nombre, list),
-      note = root.Ratings.overall(p.posicion, r.scores),
+    const r = root.Ratings.player(p.id, list),
+      grade = seasonGrades(p, matches, year),
+      ratings = list.map((m) => root.Ratings.match(p.id, m)).filter((x) => x !== null),
       w = root.Ratings.weights(p.posicion);
-    const c = Object.fromEntries(stats.map((s) => [s.key, counts(list, p.nombre, s.key)]));
-    const pts = scored(list, p.nombre);
+    const c = Object.fromEntries(stats.map((s) => [s.key, counts(list, p.id, s.key)]));
+    const pts = scored(list, p.id);
 
     const pick = h(
       "select",
@@ -176,7 +175,7 @@
     pick.value = year;
     pick.onchange = () => {
       chosen = pick.value;
-      player(box, p, stats, matches, onPhoto);
+      player(box, p, stats, matches, actions);
     };
     const pdf = h("button", "solid", "PDF");
     pdf.type = "button";
@@ -184,7 +183,7 @@
     const file = h("input");
     file.type = "file";
     file.accept = "image/*";
-    file.onchange = () => file.files[0] && onPhoto(file.files[0]);
+    file.onchange = () => file.files[0] && actions.photo(file.files[0]);
     const camera = h("label", "camera admin-only", "📷", file);
     camera.title = "Cambiar foto";
     const head = h(
@@ -202,23 +201,132 @@
       card("Partidos", r.played),
       card("Puntos", pts, r.played ? `${(pts / r.played).toFixed(1).replace(".", ",")} por partido` : ""),
       card("Eficacia ataque", pct(c.ataque[0], all(c.ataque)), `${c.ataque[0]} puntos de ${all(c.ataque)} ataques`),
-      card("Valoración", note ?? "—", "sobre 100"),
+      card(
+        "Nota",
+        decimal(grade.overall),
+        ratings.length ? `sobre 100 · ${decimal(all(ratings) / ratings.length)} de 10 por partido` : "sobre 100",
+      ),
     );
-    const explain = h(
-      "p",
-      "explain",
-      "La valoración y el perfil no son estadísticas directas: son notas medias de 1 a 100 de los partidos disputados, " +
-        (w
-          ? "con más peso en lo propio de su posición: " + stats.map((s) => `${s.label} ${w[s.key]} %`).join(", ") + "."
-          : "con todos los fundamentos al mismo peso."),
+    const button = (text, cls, onclick) => Object.assign(h("button", cls, text), { type: "button", onclick });
+    const cells = (tag, values) =>
+      h(
+        "tr",
+        "",
+        values.map((v) => h(tag, "", String(v))),
+      );
+    const breakdown = h(
+      "section",
+      "panel",
+      h("h2", "", "Cómo sale la nota"),
+      h(
+        "p",
+        "hint",
+        "Nota base, más lo sumado o restado en los partidos de la temporada y los ajustes del cuerpo técnico. " +
+          (w ? "El peso depende de la posición." : "Todos los fundamentos pesan lo mismo."),
+      ),
+      h(
+        "div",
+        "scroll",
+        h(
+          "table",
+          "",
+          cells("th", ["Fundamento", "Base", "Partidos", "Ajustes", "Nota", "Peso"]),
+          stats.map((s) => {
+            const d = grade.detail[s.key];
+            const base = p[s.key] ?? `${d.base} (sin definir)`;
+            const total = w ? all(Object.values(w)) : stats.length;
+            const weight = pct(w ? w[s.key] : 1, total);
+            return cells("td", [
+              s.label,
+              base,
+              change(d.matches),
+              change(d.manual),
+              decimal(grade.scores[s.key]),
+              weight,
+            ]);
+          }),
+        ),
+      ),
     );
 
-    const max = Math.max(1, ...list.map((m) => scored([m], p.nombre)));
+    // Staff tools: base grades and manual adjustments.
+    const baseForm = h(
+      "form",
+      "base-form",
+      h("h3", "", "Notas base"),
+      h(
+        "div",
+        "fields",
+        stats.map((s) => {
+          const input = Object.assign(h("input"), { type: "number", name: s.key, min: 0, max: 100, step: 1 });
+          input.value = p[s.key] ?? "";
+          return h("label", "", s.label, input);
+        }),
+      ),
+      Object.assign(h("button", "solid", "Guardar notas base"), { type: "submit" }),
+    );
+    baseForm.onsubmit = (e) => {
+      e.preventDefault();
+      actions.base(
+        Object.fromEntries([...new FormData(baseForm)].map(([k, v]) => [k, v === "" ? undefined : Number(v)])),
+      );
+    };
+    const field = (label, props) => h("label", "", label, Object.assign(h("input"), props));
+    const skill = h(
+      "select",
+      "",
+      stats.map((s) => new Option(s.label, s.key)),
+    );
+    skill.name = "key";
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((n) => String(n).padStart(2, "0"))
+      .join("-");
+    const adjustForm = h(
+      "form",
+      "adjust-form",
+      h("h3", "", "Ajuste por entrenamiento"),
+      h(
+        "div",
+        "fields",
+        h("label", "", "Fundamento", skill),
+        field("Cambio", { name: "value", type: "number", min: -20, max: 20, step: 0.1, required: true }),
+        field("Día", { name: "fecha", type: "date", value: today, required: true }),
+        field("Motivo", { name: "motivo", required: true, maxLength: 200 }),
+      ),
+      Object.assign(h("button", "solid", "Añadir ajuste"), { type: "submit" }),
+    );
+    adjustForm.onsubmit = (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(adjustForm));
+      if (Number(f.value) && f.motivo.trim())
+        actions.adjust({ player: p.id, key: f.key, value: Number(f.value), fecha: f.fecha, motivo: f.motivo.trim() });
+    };
+    const own = root.Adjustments.all()
+      .filter((a) => a.player === p.id && season(a.fecha) === year)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const history = own.map((a) =>
+      h(
+        "div",
+        "line",
+        h(
+          "span",
+          "",
+          `${a.fecha.split("-").reverse().join("/")} · ${stats.find((s) => s.key === a.key).label} ${change(a.value)} · ${a.motivo}`,
+        ),
+        button("Quitar", "plain", () => actions.unadjust(a.id)),
+      ),
+    );
+    const staff = root.Auth.isAdmin()
+      ? h("section", "panel admin-only no-print staff", h("h2", "", "Cuerpo técnico"), baseForm, adjustForm, history)
+      : null;
+
+    const max = Math.max(1, ...list.map((m) => scored([m], p.id)));
     const bars = h(
       "div",
       "bars",
       list.map((m) => {
-        const value = scored([m], p.nombre),
+        const value = scored([m], p.id),
           bar = h("i");
         bar.style.height = `${Math.round((140 * value) / max)}px`;
         return h("div", "", h("b", "", String(value)), bar, h("small", "", m.rival));
@@ -271,9 +379,10 @@
       block("Colocación", "colocacion", ["Punto o atacante solo", "Buenas", "Errores"]),
     );
 
-    box.replaceChildren(head, cards, explain, charts, blocks);
-    root.Radar.render(radar, order, { ...p, ...r.scores });
+    box.replaceChildren(...[head, cards, charts, breakdown, staff, blocks].filter(Boolean));
+    const rounded = Object.fromEntries(Object.entries(grade.scores).map(([key, v]) => [key, Math.round(v)]));
+    root.Radar.render(radar, order, { ...p, ...rounded });
   }
 
-  root.Views = { home, player, latestSeason };
+  root.Views = { home, player, currentGrades };
 })(window);

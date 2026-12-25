@@ -106,10 +106,10 @@
         if (byName && byDorsal && byName !== byDorsal) why = `el dorsal ${dorsal} no es de ${byName.nombre}`;
         else if (name && !byName) why = `jugador desconocido "${name}"`;
         else if (!byName && !byDorsal) why = "no se sabe de qué jugador es";
-        else player = (byName || byDorsal).nombre;
+        else player = (byName || byDorsal).id;
       }
       const bad = counts.filter(([, v]) => v !== "" && !/^\d{1,3}$/.test(v)).map(([h]) => h);
-      if (player && result[player] && !draft.sum) why = `${player} está repetido`;
+      if (player && result[player] && !draft.sum) why = `${players.find((p) => p.id === player)?.nombre} está repetido`;
       if (why || bad.length) return problems.push({ row, why, bad, name, dorsal });
       const record = (result[player] ||= {});
       counts.forEach(([h, v]) => {
@@ -156,7 +156,7 @@
       line.append(make("legend", `Fila ${row.line}: ${name || dorsal || "sin nombre"}${why ? `, ${why}` : ""}`));
       if (why) {
         const s = select(
-          [["", "Elige jugador…"], ["-", "Descartar fila"], ...players.map((p) => [p.nombre, p.nombre])],
+          [["", "Elige jugador…"], ["-", "Descartar fila"], ...players.map((p) => [p.id, p.nombre])],
           row.player || "",
         );
         s.onchange = () => {

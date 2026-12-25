@@ -13,6 +13,9 @@ playwright-report/
 photos/*
 !photos/LEEME.txt
 partidos*.json
+copia*.json
+*jugadores*.csv
+*jugadores*.xlsx
 
 # OS
 .DS_Store

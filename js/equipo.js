@@ -81,8 +81,8 @@
   const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
   // Partidos grabados antes (buenas/errores): pasan a la mejor y a la peor acción.
-  const upgrade = (m) =>
-    m.v === 2
+  const fromTotals = (m) =>
+    m.v >= 2
       ? m
       : {
           ...m,
@@ -99,6 +99,24 @@
             ]),
           ),
         };
+
+  // Version 3 links records to player ids; earlier matches used the name.
+  function upgrade(old) {
+    const m = fromTotals(old);
+    if (m.v === 3) return m;
+    const jugadores = {},
+      nombres = {};
+    Object.entries(m.jugadores).forEach(([name, record]) => {
+      const { norm, slug } = root.Data;
+      const id = getPlayers().find((p) => norm(p.nombre) === norm(name))?.id ?? slug(name);
+      jugadores[id] = record;
+      nombres[id] = name;
+    });
+    return { ...m, v: 3, jugadores, nombres };
+  }
+  // Players that left the squad keep the name stored in their matches.
+  const nameOf = (id) =>
+    getPlayers().find((p) => p.id === id)?.nombre ?? matches.find((m) => m.nombres?.[id])?.nombres[id] ?? id;
 
   const done = () => matches.filter((m) => !m.live);
 
@@ -144,13 +162,13 @@
     const level = make("section", undefined, "panel"),
       radar = make("div", undefined, "radar");
     const mean = { nombre: "el equipo" },
-      rated = players.map((p) => root.Ratings.player(p.nombre, all_).scores);
+      rated = players.map((p) => root.Views.currentGrades(p, done()));
     stats.forEach((s) => {
-      const v = rated.map((r) => r[s.key]).filter((x) => x !== null);
+      const v = rated.filter((r) => r.detail[s.key].known).map((r) => r.scores[s.key]);
       mean[s.key] = v.length ? root.Grades.average(v) : null;
     });
     level.append(
-      make("h2", "Nota media de la plantilla (1–100)"),
+      make("h2", "Nota media de la plantilla (0–100)"),
       make("p", "Media de las notas de los jugadores con datos en cada fundamento.", "hint"),
       radar,
     );
@@ -187,7 +205,7 @@
               signed(points(t, s.key)),
               n ? (points(t, s.key) / n).toFixed(2).replace(".", ",") : "—",
               A[s.key].map(([label], i) => `${label}: ${t[i]}`).join(" · "),
-              best && best[1] > 0 ? `${best[0]} (+${best[1]})` : "—",
+              best && best[1] > 0 ? `${nameOf(best[0])} (+${best[1]})` : "—",
             ];
           }),
         ),
@@ -210,7 +228,7 @@
         make("h2", "Puntos por jugador"),
         table(
           ["Jugador", ...stats.map((s) => s.label), "Total"],
-          ranking.map(([name, values, sum]) => [name, ...values.map(signed), signed(sum)]),
+          ranking.map(([id, values, sum]) => [nameOf(id), ...values.map(signed), signed(sum)]),
         ),
       );
     }
@@ -222,7 +240,7 @@
   }
 
   function renderSheet() {
-    const names = [...new Set([...getPlayers().map((p) => p.nombre), ...Object.keys(draft)])];
+    const ids = [...new Set([...getPlayers().map((p) => p.id), ...Object.keys(draft)])];
     const tabs = stats.map((s) => {
       const b = make("button", s.label, s.key === active ? "solid" : "plain");
       b.type = "button";
@@ -238,8 +256,9 @@
     });
     $("tabs").replaceChildren(...tabs);
     const label = stats.find((s) => s.key === active).label;
-    const rows = names.map((name) => {
-      const out = make("strong", signed(points(total([draft[name] || {}], active), active)));
+    const rows = ids.map((id) => {
+      const name = nameOf(id);
+      const out = make("strong", signed(points(total([draft[id] || {}], active), active)));
       const inputs = A[active].map(([action], i) => {
         const input = make("input", undefined, "count-input");
         Object.assign(input, {
@@ -247,11 +266,11 @@
           min: 0,
           step: 1,
           inputMode: "numeric",
-          value: draft[name]?.[active]?.[i] || "",
+          value: draft[id]?.[active]?.[i] || "",
         });
         input.setAttribute("aria-label", `${name}, ${label}, ${action}`);
         input.oninput = () => {
-          const record = (draft[name] ||= {});
+          const record = (draft[id] ||= {});
           (record[active] ||= A[active].map(() => 0))[i] = Number(input.value) || 0;
           out.textContent = signed(points(record[active], active));
         };
@@ -361,7 +380,7 @@
     changed();
   }
 
-  function init(players, statList, message, onChange) {
+  function init(players, statList, message, onChange, setPlayers) {
     changed = onChange;
     getPlayers = players;
     stats = statList;
@@ -382,13 +401,14 @@
       const match = {
         ...matches.find((m) => m.id === editing),
         ...f,
-        v: 2,
+        v: 3,
         id: editing ?? String(Date.now()),
         rival: f.rival.trim(),
         favor: Number(f.favor),
         contra: Number(f.contra),
         jugadores: readSheet(),
       };
+      match.nombres = Object.fromEntries(Object.keys(match.jugadores).map((id) => [id, nameOf(id)]));
       // Set scores typed by hand replace the ones recorded live.
       if (match.sets && match.parciales !== match.sets.map((s) => s.join("-")).join(" ")) delete match.sets;
       if (!match.rival || match.favor === match.contra)
@@ -438,9 +458,10 @@
       }
     };
     $("backup").onclick = () => {
+      const copy = { v: 3, players: getPlayers(), matches, adjustments: root.Adjustments.all() };
       const link = make("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(matches, null, 2)], { type: "application/json" }));
-      link.download = "partidos.json";
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }));
+      link.download = "copia-equipo.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
@@ -450,15 +471,24 @@
       if (!file) return;
       try {
         const data = JSON.parse(await file.text());
-        if (!valid(data)) throw new Error();
-        if (!confirm(`¿Sustituir los ${matches.length} partidos actuales por los ${data.length} de la copia?`)) return;
-        if (save(data.map(upgrade))) {
+        // Old copies are a plain list of matches.
+        const full = !Array.isArray(data);
+        const list = full ? data.matches : data;
+        const squad = full ? root.Data.restore(data.players, stats) : null;
+        if (!valid(list) || (full && (!squad || !root.Adjustments.valid(data.adjustments)))) throw new Error();
+        const question = full
+          ? `¿Sustituir la plantilla, los ajustes y los ${matches.length} partidos actuales por los de la copia (${squad.length} jugadores y ${list.length} partidos)?`
+          : `¿Sustituir los ${matches.length} partidos actuales por los ${list.length} de la copia?`;
+        if (!confirm(question)) return;
+        if (full && !(setPlayers(squad) && root.Adjustments.replace(data.adjustments)))
+          return notify("error", "El navegador no permite guardar la copia completa.");
+        if (save(list.map(upgrade))) {
           edit();
           renderLive();
           update();
         }
       } catch {
-        notify("error", "El archivo no es una copia de partidos válida.");
+        notify("error", "El archivo no es una copia válida.");
       }
     };
     root.addEventListener("hashchange", show);
@@ -488,5 +518,11 @@
     $("import").replaceChildren();
   }
 
-  root.Team = { init, refresh, matches: done };
+  // Players with recorded matches that are no longer in the squad.
+  const missing = () =>
+    [...new Set(matches.flatMap((m) => Object.keys(m.jugadores)))]
+      .filter((id) => !getPlayers().some((p) => p.id === id))
+      .map(nameOf);
+
+  root.Team = { init, refresh, missing, matches: done };
 })(window);

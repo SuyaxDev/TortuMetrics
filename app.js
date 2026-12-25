@@ -21,8 +21,7 @@
       .slice(0, 2)
       .map((w) => w[0].toUpperCase())
       .join("");
-  const rate = (p) => window.Ratings.player(p.nombre, window.Views.latestSeason(window.Team.matches()));
-  const score = (p) => window.Ratings.overall(p.posicion, rate(p).scores);
+  const score = (p) => window.Views.currentGrades(p, window.Team.matches()).overall;
 
   // Iniciales de fondo; si la foto carga, las cubre.
   function avatar(player, cls) {
@@ -67,7 +66,30 @@
   }
 
   function renderDetail() {
-    window.Views.player($("detail"), players[selected], stats, window.Team.matches(), savePhoto);
+    window.Views.player($("detail"), players[selected], stats, window.Team.matches(), {
+      photo: savePhoto,
+      base: (values) => updateSelected(values) && message("ok", "Notas base guardadas."),
+      adjust: (item) => afterAdjust(window.Adjustments.add(item)),
+      unadjust: (id) => afterAdjust(window.Adjustments.remove(id)),
+    });
+  }
+
+  function setPlayers(next) {
+    if (!window.Auth.isAdmin() || !window.Data.storage.save(next)) return false;
+    players = next;
+    select(Math.min(selected, players.length - 1));
+    window.Team.refresh();
+    return true;
+  }
+  function updateSelected(values) {
+    if (setPlayers(players.map((p, i) => (i === selected ? { ...p, ...values } : p)))) return true;
+    message("error", "El navegador no permite guardar.");
+    return false;
+  }
+  function afterAdjust(saved) {
+    if (!saved) return message("error", "No se ha podido guardar el ajuste.");
+    select(selected);
+    window.Team.refresh();
   }
 
   // Reduce la foto antes de guardarla en el navegador.
@@ -80,11 +102,7 @@
       canvas.width = Math.round(image.width * scale);
       canvas.height = Math.round(image.height * scale);
       canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      const next = players.map((p, i) => (i === selected ? { ...p, foto: canvas.toDataURL("image/jpeg", 0.8) } : p));
-      if (!window.Data.storage.save(next)) throw new Error("El navegador no permite guardar.");
-      players = next;
-      select(selected);
-      window.Team.refresh();
+      updateSelected({ foto: canvas.toDataURL("image/jpeg", 0.8) });
     } catch (err) {
       message("error", "No se pudo guardar la foto.", [err.message]);
     }
@@ -117,6 +135,8 @@
   }
 
   $("search").addEventListener("input", renderRoster);
+  // Staff tools are only in the page while the staff is signed in.
+  document.addEventListener("authchange", () => players && renderDetail());
 
   $("file").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -127,12 +147,14 @@
       const result = window.Data.validate(rows, stats);
       if (result.errors.length)
         return message("error", "No se ha importado nada. Corrige estos errores:", result.errors);
-      players = result.players;
+      players = window.Data.assignIds(result.players, players);
       $("search").value = "";
       const saved = window.Data.storage.save(players);
       if (!saved) result.warnings.push("El navegador no permite guardar: los datos se perderán al recargar.");
       select(0);
       window.Team.refresh();
+      const missing = window.Team.missing();
+      if (missing.length) result.warnings.push(`Tienen partidos y no están en la plantilla: ${missing.join(", ")}.`);
       message(
         result.warnings.length ? "warn" : "ok",
         `Jugadores importados: ${players.length}, desde ${file.name}.`,
@@ -166,13 +188,14 @@
     stats = data.stats;
     const result = window.Data.validate(data.players, stats, 1);
     if (result.errors.length) return message("error", "Error en los datos base (data/players.json):", result.errors);
-    defaults = result.players;
+    defaults = window.Data.assignIds(result.players);
     players = window.Data.storage.load(stats) || defaults;
     window.Team.init(
       () => players,
       stats,
       message,
       () => select(selected),
+      setPlayers,
     );
     select(0);
   } catch (err) {

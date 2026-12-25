@@ -1,8 +1,7 @@
 /* Lectura, validación, exportación y persistencia. No toca la interfaz. */
 (function (root) {
   const STORAGE_KEY = "radar-equipo:v1";
-  const BASE = ["nombre", "dorsal", "posicion", "nota", "foto"];
-  const EXPECTED_PLAYERS = 18;
+  const BASE = ["nombre", "dorsal", "posicion", "nota", "foto", "id"];
 
   const norm = (s) =>
     String(s ?? "")
@@ -11,6 +10,28 @@
       .trim()
       .toLowerCase();
   const text = (v) => String(v ?? "").trim();
+  const slug = (name) =>
+    norm(name)
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "jugador";
+
+  /* Every player keeps the same id forever, even if the name changes. New ids come from the name,
+     so old matches (stored by name) can be linked to them. known: players that already have an id. */
+  function assignIds(players, known = []) {
+    const used = new Set(players.map((p) => p.id).filter(Boolean));
+    return players.map((p) => {
+      if (p.id) return p;
+      const same = known.find((k) => norm(k.nombre) === norm(p.nombre) && !used.has(k.id));
+      let id = same?.id;
+      if (!id) {
+        const base = slug(p.nombre);
+        id = base;
+        for (let n = 2; used.has(id) || known.some((k) => k.id === id); n++) id = `${base}-${n}`;
+      }
+      used.add(id);
+      return { ...p, id };
+    });
+  }
 
   // Acepta rutas relativas, http(s) y data:image. Rechaza otros esquemas.
   function validPhoto(src) {
@@ -48,7 +69,8 @@
     if (!headers.has("nombre")) missing.unshift("nombre");
     if (missing.length) return { errors: [`Faltan columnas obligatorias: ${missing.join(", ")}.`], warnings, players };
 
-    const dorsals = new Set();
+    const dorsals = new Set(),
+      ids = new Set();
     rows.forEach((row, i) => {
       const where = `Fila ${i + firstRow}`;
       // Las filas totalmente vacías se ignoran.
@@ -58,6 +80,9 @@
         p[f] = text(row[headers.get(f)]);
       });
       if (!p.nombre) errors.push(`${where}: falta el nombre.`);
+      if (p.id && !/^[a-z0-9-]+$/.test(p.id)) errors.push(`${where}: id no válido "${p.id}".`);
+      if (p.id && ids.has(p.id)) errors.push(`${where}: id "${p.id}" repetido.`);
+      ids.add(p.id);
       stats.forEach((s, n) => {
         const raw = text(row[statCols[n]]);
         if (raw === "") return;
@@ -76,8 +101,6 @@
       players.push(p);
     });
     if (!players.length) errors.push("El archivo no contiene jugadores.");
-    else if (players.length !== EXPECTED_PLAYERS)
-      warnings.push(`Jugadores leídos: ${players.length} (se esperaban ${EXPECTED_PLAYERS}).`);
     return { errors, warnings, players };
   }
 
@@ -132,13 +155,22 @@
     return root.DEFAULT_DATA;
   }
 
+  // Saved players may lack some base grades; blank values are accepted.
+  function restore(players, stats) {
+    const blank = Object.fromEntries(stats.map((s) => [s.key, ""]));
+    const result = validate(
+      players.map((p) => ({ ...blank, ...p })),
+      stats,
+    );
+    return result.errors.length ? null : assignIds(result.players);
+  }
+
   const storage = {
     load(stats) {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
         if (!saved) return null;
-        const result = validate(saved.players, stats);
-        return result.errors.length ? null : result.players;
+        return restore(saved.players, stats);
       } catch {
         return null;
       }
@@ -158,5 +190,5 @@
     },
   };
 
-  root.Data = { validate, readFile, toCSV, loadDefaults, storage, norm };
+  root.Data = { validate, readFile, toCSV, loadDefaults, storage, restore, assignIds, slug, norm };
 })(window);

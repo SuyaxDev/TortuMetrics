@@ -51,6 +51,7 @@
     contra: 0,
     parciales: "",
     jugadores: {},
+    nombres: {},
     sets: [],
     score: [0, 0],
     rotation: 1,
@@ -178,8 +179,8 @@
       h("div", "row", serve("Sacamos nosotros", true), serve("Saca el rival", false)),
     );
 
-    const names = players.map((p) => p.nombre);
-    if (!names.includes(selected)) selected = null;
+    const current = players.find((p) => p.id === selected);
+    if (!current) selected = null;
     const picker = h(
       "section",
       "panel",
@@ -188,8 +189,8 @@
         "div",
         "picker",
         players.map((p) => {
-          const chip = btn("", p.nombre === selected ? "solid" : "plain", () => {
-            selected = p.nombre;
+          const chip = btn("", p.id === selected ? "solid" : "plain", () => {
+            selected = p.id;
             again(match);
           });
           chip.append(h("b", "", String(p.dorsal || "–")), ` ${p.nombre}`, h("small", "", p.posicion));
@@ -204,7 +205,7 @@
       h(
         "div",
         "bar",
-        h("h3", "", `2 · Registra la acción${selected ? ` · ${selected}` : ""}`),
+        h("h3", "", `2 · Registra la acción${current ? ` · ${current.nombre}` : ""}`),
         Object.assign(
           btn("Deshacer", "plain", () => {
             const prev = history.at(-1);
@@ -231,6 +232,7 @@
               const b2 = btn(label, `act ${value > 0 ? "good" : value < 0 ? "bad" : ""}`, () =>
                 change((m) => {
                   const record = (m.jugadores[selected] ||= {});
+                  (m.nombres ||= {})[selected] = current.nombre;
                   const list = (record[s.key] ||= A[s.key].map(() => 0));
                   list[i] = (list[i] || 0) + 1;
                   if (!over && ENDS[s.key]?.[i] !== undefined) point(m, ENDS[s.key][i]);
@@ -248,13 +250,10 @@
     const rows = summary(match),
       total = (k) => rows.reduce((x, r) => [x[0] + (r[6][k]?.[0] || 0), x[1] + sum(r[6][k])], [0, 0]);
     const rec = rows.reduce((x, r) => x + (r[6].recepcion?.[0] || 0) + (r[6].recepcion?.[1] || 0), 0);
-    const note = (name) =>
-      root.Ratings.overall(
-        players.find((p) => p.nombre === name)?.posicion || "",
-        root.Ratings.player(name, [match]).scores,
-      ) ?? "—";
+    const name = (id) => players.find((p) => p.id === id)?.nombre ?? match.nombres?.[id] ?? id;
+    const note = (id) => root.Ratings.match(id, match)?.toFixed(1).replace(".", ",") ?? "—";
     const HEAD = ["Jugador", "Pts", "Saq", "Atq", "Rec+", "Blq", "Val"];
-    const lines = rows.map((r) => [...r.slice(0, 6), note(r[0])]);
+    const lines = rows.map((r) => [name(r[0]), ...r.slice(1, 6), note(r[0])]);
     const card = (label, value) => h("div", "kpi", h("span", "", label), h("strong", "", String(value)));
     const resume = h(
       "section",
