@@ -1,0 +1,104 @@
+# Guía de Supabase
+
+Para manejar la base de datos sin depender de nadie, ni de Claude. Todo se hace desde https://supabase.com/dashboard.
+
+## Qué es cada cosa
+
+Supabase es una base de datos PostgreSQL con servicios alrededor. Nosotros usamos tres:
+
+| Servicio      | Menú                     | Para qué                               |
+| ------------- | ------------------------ | -------------------------------------- |
+| Base de datos | Table Editor, SQL Editor | Jugadores, partidos, ajustes y apuntes |
+| Cuentas       | Authentication           | Quién puede entrar                     |
+| Archivos      | Storage                  | Fotos de los jugadores, en privado     |
+
+- **Table Editor** muestra las tablas como una hoja de cálculo. Sirve para mirar y corregir datos sueltos.
+- **SQL Editor** ejecuta órdenes escritas. Sirve para crear tablas, cambiar permisos o hacer consultas.
+
+Los dos entran como administrador y **se saltan los permisos**. Lo que veas ahí no indica lo que ve un jugador.
+
+## Puesta en marcha
+
+### 1. Cerrar el registro
+
+En **Authentication**, dentro de los ajustes de inicio de sesión, desactiva **Allow new users to sign up** y guarda.
+
+### 2. Crear las tablas
+
+1. Abre `supabase/migrations/20261226000000_initial_schema.sql` y copia todo su contenido.
+2. En **SQL Editor**, crea una consulta nueva, pégalo y pulsa **Run**. Si avisa de que la consulta es delicada, es normal: cambia permisos.
+3. Debe terminar sin errores. Si falla, no se aplica nada y se puede volver a intentar.
+4. En **Table Editor** aparecerán 8 tablas vacías.
+
+Se ejecuta una sola vez. Si lo repites, dirá que las tablas ya existen y no cambiará nada.
+
+### 3. Crear tu cuenta
+
+1. En **Authentication → Users**, añade un usuario con tu correo y una contraseña, ya confirmado.
+2. En **SQL Editor**, dale el rol de técnico con tu correo y tu nombre:
+
+   ```sql
+   insert into public.profiles (user_id, role, display_name)
+   select id, 'staff', 'Tu nombre' from auth.users where email = 'tu@correo.com';
+   ```
+
+3. Comprueba el resultado. Debe salir una fila con tu correo y `staff`:
+
+   ```sql
+   select u.email, p.role, p.display_name
+   from public.profiles p join auth.users u on u.id = p.user_id;
+   ```
+
+Para añadir a otra persona, repite los pasos con su correo y usa `'staff'` o `'player'`. Una cuenta sin rol puede iniciar sesión, pero no ve nada.
+
+## Tareas habituales
+
+**Cambiar el rol de alguien:**
+
+```sql
+update public.profiles set role = 'player'
+where user_id = (select id from auth.users where email = 'persona@correo.com');
+```
+
+**Quitar el acceso:** borra al usuario en **Authentication → Users**. Los partidos que anotó se conservan.
+
+**Dar de baja a un jugador:** pon `active` a `false` en la tabla `players`. No borres la fila: la base de datos lo impide si tiene acciones anotadas, para no perder el historial.
+
+**Corregir un nombre:** cambia `nombre`, nunca `id`.
+
+## Cómo funcionan los permisos
+
+Cada tabla tiene activada la seguridad por filas (RLS): la base de datos comprueba quién pregunta antes de devolver nada, aunque alguien se salte la web.
+
+| Tabla                                               | Técnico     | Jugador        | Sin rol o sin cuenta |
+| --------------------------------------------------- | ----------- | -------------- | -------------------- |
+| `players`, `matches`, `match_events`, `adjustments` | Lee y edita | Lee            | Nada                 |
+| `adjustment_reasons`, `player_notes`, `match_notes` | Lee y edita | Nada           | Nada                 |
+| `profiles`                                          | Lee y edita | Solo su perfil | Nada                 |
+| Fotos (`photos`)                                    | Ve y edita  | Ve             | Nada                 |
+
+Si creas una tabla a mano, activa RLS y dale permisos antes de guardar datos en ella.
+
+## Claves
+
+| Clave                          | ¿Se puede publicar?                      |
+| ------------------------------ | ---------------------------------------- |
+| Project URL                    | Sí                                       |
+| `sb_publishable_…`             | Sí: por sí sola no da acceso a los datos |
+| `sb_secret_…` y `service_role` | **Nunca.** Se saltan todos los permisos  |
+| Contraseña de la base de datos | **Nunca**                                |
+
+Si se filtra una clave secreta, revócala en **Settings → API Keys**. La contraseña de la base de datos se cambia en los ajustes de la base de datos.
+
+## Cambiar la estructura
+
+Cada cambio va en un archivo SQL nuevo dentro de `supabase/migrations/`, con la fecha delante. Así el repositorio explica cómo se creó la base de datos y se puede repetir en otro proyecto.
+
+1. Crea el archivo. No edites uno que ya se haya ejecutado.
+2. Ejecuta `npm test`: prueba los permisos en una base de datos local, sin tocar la real.
+3. Descarga una copia de seguridad.
+4. Pega el archivo en **SQL Editor** y ejecútalo.
+
+## No quedarse atado a Supabase
+
+Las tablas y permisos son SQL de PostgreSQL y están en este repositorio. Los datos se pueden exportar completos con herramientas estándar. Si algún día cambiáis de servicio, habría que sustituir las cuentas y el almacenamiento de fotos, que son la parte propia de Supabase.
