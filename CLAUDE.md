@@ -48,12 +48,12 @@ Hazlo una vez en cada equipo nuevo. Si eres Claude, comprueba primero qué está
 
 Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` y `npx.cmd`.
 
-| Comando                        | Para qué                                             |
-| ------------------------------ | ---------------------------------------------------- |
-| `npm start`                    | Abrir la web en http://localhost:8000                |
-| `npm run lint`                 | Buscar fallos de JavaScript                          |
-| `npm test`                     | Probar la web en Chromium, tamaño escritorio y móvil |
-| `npm run format -- archivo.js` | Dar formato a los archivos indicados                 |
+| Comando                        | Para qué                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `npm start`                    | Abrir la web en http://localhost:8000                                                                    |
+| `npm run lint`                 | Buscar fallos de JavaScript                                                                              |
+| `npm test`                     | Probar la web en Chromium (escritorio y móvil) y los permisos de la base de datos en un PostgreSQL local |
+| `npm run format -- archivo.js` | Dar formato a los archivos indicados                                                                     |
 
 Estas herramientas son solo de desarrollo: la web publicada sigue sin build. No uses `python -m http.server` para las pruebas, porque rechaza conexiones cuando se cargan varias páginas a la vez.
 
@@ -140,6 +140,8 @@ Formato de un partido. `nombres` conserva el nombre de quien ya no está en la p
 
 ## Privacidad y permisos
 
+La base de datos está en `supabase/migrations/` y se explica en [docs/supabase.md](docs/supabase.md). Las migraciones las ejecuta una persona en el SQL Editor: no uses el MCP de Supabase ni pidas claves secretas. El equipo quiere poder manejar la plataforma sin Claude, así que cualquier paso manual nuevo va en esa guía.
+
 Los jugadores serán personas reales.
 
 - **El repositorio de GitHub es público. Nunca subas** nombres, fotos, notas ni copias reales. `data/` solo lleva datos ficticios. La plantilla real se importa desde un CSV guardado fuera de esta carpeta.
@@ -151,7 +153,8 @@ Los jugadores serán personas reales.
 - El motivo de los ajustes por entrenamiento también es privado; los jugadores solo ven su efecto en la nota.
 - El campo `nota` actual pasará a ser un apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
 - En el navegador solo puede ir la clave pública de Supabase, nunca la `service_role`.
-- Toda tabla nueva se crea con RLS activado y con una prueba como jugador y otra sin sesión.
+- Toda tabla nueva se crea con RLS activado y con una prueba como jugador, sin rol y sin sesión en `tests/db/`.
+- No edites una migración ya ejecutada: crea otra.
 
 ## Convenciones
 
