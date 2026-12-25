@@ -24,13 +24,14 @@ Para editar hay que entrar con `admin` / `admin`. Es un acceso provisional y no 
 Primera hoja, cabecera en la fila 1, una fila por jugador. En CSV vale `;` o `,` como separador.
 
 - **Obligatoria:** `nombre`.
-- **Opcionales:** `dorsal`, `posicion`, `nota`, `foto`.
-- **Notas base:** `saque`, `recepcion`, `bloqueo`, `defensa`, `colocacion` y `ataque`, enteros de 0 a 100. Deben estar las seis columnas o ninguna. Se guardan, pero todavía no influyen en la nota.
+- **Opcionales:** `dorsal`, `posicion`, `nota`, `foto`, `id`.
+- Para corregir un nombre sin perder su historial, edita la plantilla descargada y conserva la columna `id`.
+- **Notas base:** `saque`, `recepcion`, `bloqueo`, `defensa`, `colocacion` y `ataque`, enteros de 0 a 100. Deben estar las seis columnas o ninguna. Son el punto de partida de la nota; sin ellas se usa 50. También se pueden cambiar en la ficha.
 
 Una importación sustituye toda la plantilla. Si hay algún error, no se importa nada. Los CSV antiguos (power, jump…) se siguen admitiendo.
 
 ## Datos y copias
 
-Todo se guarda solo en ese navegador (`localStorage`). Usa «Descargar copia» con regularidad: incluye los partidos, no los jugadores.
+Todo se guarda solo en ese navegador (`localStorage`). Usa «Descargar copia» con regularidad: incluye la plantilla, los partidos y los ajustes.
 
 La estructura del código, las puntuaciones y las normas de compatibilidad están en [CLAUDE.md](CLAUDE.md).

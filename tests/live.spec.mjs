@@ -33,7 +33,7 @@ test("actions update the score, serve and rotation", async ({ page }) => {
   await press(page, "Ataque", "Bloqueado");
   const match = await current(page);
   expect(match.score).toEqual([1, 2]);
-  expect(match.jugadores["Álex Moreno"].ataque).toEqual([1, 1, 0, 1]);
+  expect(match.jugadores["alex-moreno"].ataque).toEqual([1, 1, 0, 1]);
 });
 
 test("undo keeps the match notes", async ({ page }) => {

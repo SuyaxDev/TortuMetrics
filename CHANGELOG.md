@@ -37,10 +37,10 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                       | —             | En curso: falta confirmar la protección de `main` |
 | T2  | Pruebas de la app inicial y corrección de lo que falle                                                             | T1            | Hecha                                             |
 | T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                           | T2            | Hecha                                             |
-| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                            | T11           | Pendiente                                         |
+| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                            | T11           | Hecha                                             |
 | T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                    | T1            | Pendiente                                         |
 | T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                | T3, T4        | Pendiente                                         |
-| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                            | T3            | Pendiente                                         |
+| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                            | T3            | Hecha; valores y pesos por revisar                |
 | T7  | Parciales por set                                                                                                  | —             | Hecha, incluida en T11                            |
 | T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                       | T5            | Pendiente                                         |
 | T9  | Directo con varios anotadores y resistente a cortes de conexión                                                    | T5            | Pendiente                                         |
@@ -55,7 +55,7 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### Por decidir
 
-- **Valores de la valoración (T6).** La fórmula acordada es: base (5,0–5,5) + puntos directos + acciones positivas − errores y bloqueados − acciones malas. Falta confirmar los valores propuestos:
+- **Valores de la valoración (T6).** La fórmula acordada es: base (5,0–5,5) + puntos directos + acciones positivas − errores y bloqueados − acciones malas. Estos valores ya están aplicados (`EFFECTS` en `js/notas.js`), a falta de que el cuerpo técnico los confirme:
 
   | Tipo          | Acciones                                                                                                              | Valor |
   | ------------- | --------------------------------------------------------------------------------------------------------------------- | ----- |
@@ -76,17 +76,19 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 - El acceso `admin`/`admin` es solo una barrera visual: cualquiera puede leerlo en el código (T5).
 - El directo se actualiza solo entre pestañas del mismo navegador y admite un único anotador (T5, T9).
 - «Deshacer» deja de estar disponible al recargar la página (T9).
-- Un solo ace da una nota de 100, y las notas base del CSV se guardan pero todavía no influyen (T6).
+- Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
 - El comentario `nota` ya no se ve en la ficha, pero sigue en los datos (T8).
-- Renombrar a un jugador separa su historial de partidos (T3).
-- «Descargar copia» incluye los partidos, pero no los jugadores.
-- La importación de jugadores avisa si no son exactamente 18 (`EXPECTED_PLAYERS` en `js/data.js`).
+- Para renombrar a un jugador hay que usar la plantilla CSV descargada, que incluye la columna `id`. Sin ella, un nombre distinto cuenta como otro jugador.
 - Los datos no se comparten entre dispositivos (T5).
 
 ## Qué se ha hecho
 
 ### 26/12/2026: revisión del alcance
 
+- ID fijo por jugador (T3): los partidos anteriores se convierten solos y la app avisa si alguien con partidos ya no está en la plantilla.
+- Nueva fórmula de notas (T6): base por fundamento, efecto de los partidos y ajustes por entrenamiento, con el desglose en la ficha. El MVP de la semana sale solo de la valoración de los partidos.
+- «Descargar copia» incluye ahora plantilla, partidos y ajustes. Las copias antiguas se siguen recuperando.
+- La importación ya no espera exactamente 18 jugadores.
 - Integrado `1.zip` (T11, T7), con 15 pruebas que se ejecutan en escritorio y móvil.
 - Corregidos fallos que traía esa versión:
   - «Ver» dejaba la pantalla vacía en los partidos anotados a mano o desde Excel.

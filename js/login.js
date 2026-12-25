@@ -19,6 +19,7 @@
       next ? sessionStorage.setItem(KEY, next) : sessionStorage.removeItem(KEY);
     } catch {}
     paint();
+    document.dispatchEvent(new Event("authchange"));
   }
   $("login-open").onclick = () => (isAdmin() ? set(null) : $("login").showModal());
   $("login-cancel").onclick = () => $("login").close();

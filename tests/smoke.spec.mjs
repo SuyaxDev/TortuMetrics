@@ -8,7 +8,7 @@ test("loads the three sections without errors", async ({ page }) => {
   });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Nota media de la plantilla (1–100)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nota media de la plantilla (0–100)" })).toBeVisible();
 
   await page.getByRole("link", { name: "Jugadores" }).click();
   await expect(page.locator("#roster li")).toHaveCount(18);

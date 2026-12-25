@@ -591,10 +591,15 @@ td {
 body:not(.admin) .admin-only {
   display: none !important;
 }
-.explain {
-  padding: 10px 14px;
-  border-left: 4px solid var(--accent);
-  background: var(--card);
+.staff form {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin-bottom: 24px;
+}
+.staff .fields {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 dialog {
   border: 1px solid var(--line);

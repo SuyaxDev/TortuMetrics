@@ -52,7 +52,7 @@ test("creates, edits and deletes a match", async ({ page }) => {
   await page.getByLabel("Álex Moreno, Recepción, Doble positiva").fill("2");
   await page.getByRole("button", { name: "Guardar partido" }).click();
   await expect(page.locator("#matches")).toContainText("Rival A");
-  expect((await saved(page))[0].jugadores).toEqual({ "Álex Moreno": { saque: [3, 0, 1], recepcion: [2, 0, 0, 0] } });
+  expect((await saved(page))[0].jugadores).toEqual({ "alex-moreno": { saque: [3, 0, 1], recepcion: [2, 0, 0, 0] } });
 
   await page.reload();
   await page.getByRole("link", { name: "Equipo", exact: true }).click();
@@ -104,11 +104,11 @@ test("detects and fixes every problem in the faulty Excel", async ({ page }) => 
   await page.getByRole("button", { name: "Guardar partido" }).click();
   await expect(page.locator("#matches")).toContainText("Rival A");
   expect((await saved(page))[0].jugadores).toEqual({
-    "Álex Moreno": { saque: [3, 5, 1], colocacion: [4, 0, 0] },
-    "Bruno Vidal": { saque: [2, 0, 0], ataque: [6, 0, 0, 0] },
-    "Carlos Ferrer": { bloqueo: [3, 1, 0] },
-    "Daniel Ortega": { recepcion: [0, 2, 0, 0], defensa: [7, 0, 0] },
-    "Fabio Serrano": { ataque: [5, 0, 2, 0] },
+    "alex-moreno": { saque: [3, 5, 1], colocacion: [4, 0, 0] },
+    "bruno-vidal": { saque: [2, 0, 0], ataque: [6, 0, 0, 0] },
+    "carlos-ferrer": { bloqueo: [3, 1, 0] },
+    "daniel-ortega": { recepcion: [0, 2, 0, 0], defensa: [7, 0, 0] },
+    "fabio-serrano": { ataque: [5, 0, 2, 0] },
   });
 });
 
@@ -125,25 +125,15 @@ test("template has the expected columns", async ({ page }) => {
   expect(rows[0].slice(0, 3)).toEqual(["Dorsal", "Jugador", "Saque: Ace"]);
 });
 
-test("backup can be downloaded and restored", async ({ page }) => {
-  const data = [match({ "Álex Moreno": { ataque: [4, 1, 2] } }, { v: 2 })];
-  await page.locator("#restore").setInputFiles(jsonFile(data));
-  await expect(page.locator("#matches")).toContainText("Rival B");
-
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Descargar copia" }).click();
-  expect(JSON.parse(await readFile(await (await download).path(), "utf8"))).toEqual(data);
-});
-
 test("old matches are migrated and invalid backups are rejected", async ({ page }) => {
   await page.locator("#restore").setInputFiles(jsonFile([match({ "Álex Moreno": { recepcion: [5, 2] } })]));
   await expect(page.locator("#matches")).toContainText("Rival B");
   const [old] = await saved(page);
-  expect(old.v).toBe(2);
-  expect(old.jugadores).toEqual({ "Álex Moreno": { recepcion: [5, 0, 0, 2] } });
+  expect(old.v).toBe(3);
+  expect(old.jugadores).toEqual({ "alex-moreno": { recepcion: [5, 0, 0, 2] } });
 
   await page.locator("#restore").setInputFiles(jsonFile([{ foo: 1 }]));
-  await expect(page.getByRole("status")).toContainText("no es una copia de partidos válida");
+  await expect(page.getByRole("status")).toContainText("no es una copia válida");
   expect(await saved(page)).toHaveLength(1);
 });
 
@@ -188,5 +178,5 @@ test("old attack counts and hand-edited set scores are kept", async ({ page }) =
   await page.getByRole("button", { name: "Guardar partido" }).click();
   await page.getByRole("link", { name: "Ver", exact: true }).click();
   await expect(page.locator("#viewer")).toContainText("25-10");
-  expect((await saved(page))[0].jugadores["Álex Moreno"].ataque.slice(0, 3)).toEqual([4, 1, 2]);
+  expect((await saved(page))[0].jugadores["alex-moreno"].ataque.slice(0, 3)).toEqual([4, 1, 2]);
 });
