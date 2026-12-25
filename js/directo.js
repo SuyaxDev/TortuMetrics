@@ -42,39 +42,6 @@
     history = [],
     openId = null;
 
-  const fresh = (data) => ({
-    ...data,
-    id: String(Date.now()),
-    v: 2,
-    live: true,
-    favor: 0,
-    contra: 0,
-    parciales: "",
-    jugadores: {},
-    nombres: {},
-    sets: [],
-    score: [0, 0],
-    rotation: 1,
-    serving: true,
-    rallies: [],
-    notas: "",
-  });
-
-  function point(m, won) {
-    m.rallies.push({ set: m.sets.length + 1, r: m.rotation, serving: m.serving, won });
-    m.score[won ? 0 : 1]++;
-    // Al recuperar el saque rotamos: el colocador pasa a la zona anterior.
-    if (won && !m.serving) m.rotation = m.rotation === 1 ? 6 : m.rotation - 1;
-    m.serving = won;
-  }
-  function closeSet(m) {
-    const [a, b] = m.score;
-    m.sets.push([a, b]);
-    m[a > b ? "favor" : "contra"]++;
-    m.parciales = m.sets.map((s) => s.join("-")).join(" ");
-    m.score = [0, 0];
-  }
-
   // Filas del resumen: una por jugador con alguna acción.
   function summary(m) {
     return Object.entries(m.jugadores)
@@ -103,14 +70,21 @@
       selected = null;
     }
     const again = (m) => render(box, m, ctx);
-    // Cada cambio se guarda al momento y se puede deshacer.
-    const change = (fn) => {
+    // Every change is one or more events, saved at once, and can be undone.
+    const change = (...events) => {
       const next = structuredClone(match);
-      fn(next);
-      if (!ctx.store(next)) return;
-      history.push(match);
+      const rows = events.map((e) => {
+        const set_number = Math.min(next.sets.length + 1, 5);
+        const { rotation, serving } = next;
+        root.Events.apply(next, e);
+        return { id: crypto.randomUUID(), set_number, ...(e.kind === "point" ? { rotation, serving } : {}), ...e };
+      });
+      if (rows.some((r) => r.kind === "action")) next.nombres[selected] = current.nombre;
+      history.push({ before: match, ids: rows.map((r) => r.id) });
+      ctx.log(next, rows);
       again(next);
     };
+    const current = players.find((p) => p.id === selected);
     const [a, b] = match.score || [0, 0],
       sets = match.sets || [],
       over = Math.max(match.favor, match.contra) >= 3; // best of five
@@ -123,7 +97,7 @@
         h("strong", "", name),
         h("b", "", String(value)),
         Object.assign(
-          btn("+1", "solid", () => change((m) => point(m, won))),
+          btn("+1", "solid", () => change({ kind: "point", won })),
           { disabled: over },
         ),
       );
@@ -147,19 +121,19 @@
               !confirm(`El marcador es ${a}-${b}. ¿Cerrar el set igualmente?`)
             )
               return;
-            change(closeSet);
+            change({ kind: "set_end" });
           }),
     );
 
     const rotate = (step) =>
-      change((m) => {
-        m.rotation = ((m.rotation - 1 + step + 6) % 6) + 1;
+      change({
+        kind: "rotation",
+        rotation: ((match.rotation - 1 + step + 6) % 6) + 1,
+        serving: match.serving,
       });
     const serve = (text, value) =>
       btn(text, match.serving === value ? "solid" : "plain", () =>
-        change((m) => {
-          m.serving = value;
-        }),
+        change({ kind: "rotation", rotation: match.rotation, serving: value }),
       );
     const rotation = h(
       "section",
@@ -179,7 +153,6 @@
       h("div", "row", serve("Sacamos nosotros", true), serve("Saca el rival", false)),
     );
 
-    const current = players.find((p) => p.id === selected);
     if (!current) selected = null;
     const picker = h(
       "section",
@@ -208,14 +181,12 @@
         h("h3", "", `2 · Registra la acción${current ? ` · ${current.nombre}` : ""}`),
         Object.assign(
           btn("Deshacer", "plain", () => {
-            const prev = history.at(-1);
-            if (!prev) return;
+            const last = history.pop();
+            if (!last) return;
             // Notes are not part of the undo history.
-            const next = { ...prev, notas: match.notas };
-            if (ctx.store(next)) {
-              history.pop();
-              again(next);
-            }
+            const next = { ...last.before, notas: match.notas };
+            ctx.undo(next, last.ids);
+            again(next);
           }),
           { disabled: !history.length },
         ),
@@ -230,13 +201,10 @@
             "acts",
             A[s.key].map(([label, value], i) => {
               const b2 = btn(label, `act ${value > 0 ? "good" : value < 0 ? "bad" : ""}`, () =>
-                change((m) => {
-                  const record = (m.jugadores[selected] ||= {});
-                  (m.nombres ||= {})[selected] = current.nombre;
-                  const list = (record[s.key] ||= A[s.key].map(() => 0));
-                  list[i] = (list[i] || 0) + 1;
-                  if (!over && ENDS[s.key]?.[i] !== undefined) point(m, ENDS[s.key][i]);
-                }),
+                change(
+                  { kind: "action", player_id: selected, skill: s.key, action_index: i },
+                  ...(!over && ENDS[s.key]?.[i] !== undefined ? [{ kind: "point", won: ENDS[s.key][i] }] : []),
+                ),
               );
               b2.disabled = !selected;
               b2.append(h("b", "", String(match.jugadores[selected]?.[s.key]?.[i] || 0)));
@@ -300,8 +268,8 @@
       placeholder: "Observaciones tácticas, rotaciones, lesiones…",
     });
     notes.onchange = () => {
-      const next = { ...match, notas: notes.value };
-      if (ctx.store(next)) match.notas = notes.value;
+      match = { ...match, notas: notes.value };
+      ctx.note(match);
     };
 
     const excel = () => {
@@ -400,9 +368,12 @@
         btn("MVP", "plain", mvp),
         btn("Finalizar", "solid", () => {
           const done = structuredClone(match);
-          if (done.score[0] !== done.score[1]) closeSet(done);
+          const open = done.score[0] !== done.score[1];
+          if (open) root.Events.apply(done, { kind: "set_end" });
           if (done.favor === done.contra) return ctx.notify("error", "No se puede finalizar con empate a sets.");
-          if (confirm(`¿Finalizar el partido ${done.favor}-${done.contra}?`)) ctx.finish({ ...done, live: false });
+          if (!confirm(`¿Finalizar el partido ${done.favor}-${done.contra}?`)) return;
+          if (open) change({ kind: "set_end" });
+          ctx.finish({ ...done, live: false });
         }),
       ),
     );
@@ -420,5 +391,5 @@
       ),
     );
   }
-  root.Live = { render, fresh };
+  root.Live = { render };
 })(window);

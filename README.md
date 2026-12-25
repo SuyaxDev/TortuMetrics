@@ -6,10 +6,9 @@ Para desarrollar, empieza por [CLAUDE.md](CLAUDE.md). Objetivos y tareas: [CHANG
 
 ## Abrir en local
 
-- Rápido: doble clic en `index.html` (usa los datos de `data/players.js`).
-- Recomendado (lee `data/players.json`): `npm start` y abre http://localhost:8000
+`npm start` y abre http://localhost:8000. Hace falta internet y una cuenta del equipo.
 
-Se necesita internet para cargar PapaParse y SheetJS desde su CDN (importación CSV/Excel).
+**Ojo:** la web en local usa la misma base de datos que el resto del equipo. Para probar cambios sin tocar datos reales, usa `npm test`.
 
 ## Apartados
 
@@ -17,7 +16,7 @@ Se necesita internet para cargar PapaParse y SheetJS desde su CDN (importación 
 - **Jugadores** (`#jugadores`): ficha con estadísticas y radar de cada jugador.
 - **Partidos** (`#partidos`): anotación en directo, alta a mano o desde Excel, y copias.
 
-Para editar hay que entrar con `admin` / `admin`. Es un acceso provisional y no protege los datos: no publiques la web con datos reales.
+Sin cuenta no se ve nada. El cuerpo técnico edita y los jugadores solo consultan. Las cuentas se crean como explica la [guía de Supabase](docs/supabase.md).
 
 ## Excel o CSV de jugadores
 
@@ -28,10 +27,10 @@ Primera hoja, cabecera en la fila 1, una fila por jugador. En CSV vale `;` o `,`
 - Para corregir un nombre sin perder su historial, edita la plantilla descargada y conserva la columna `id`.
 - **Notas base:** `saque`, `recepcion`, `bloqueo`, `defensa`, `colocacion` y `ataque`, enteros de 0 a 100. Deben estar las seis columnas o ninguna. Son el punto de partida de la nota; sin ellas se usa 50. También se pueden cambiar en la ficha.
 
-Una importación sustituye toda la plantilla. Si hay algún error, no se importa nada. Los CSV antiguos (power, jump…) se siguen admitiendo.
+Una importación sustituye la plantilla para todo el equipo. Quien no aparezca deja la plantilla, pero conserva su historial. Una celda vacía mantiene lo que ya estaba guardado. Si hay algún error, no se importa nada. Los CSV antiguos (power, jump…) se siguen admitiendo.
 
 ## Datos y copias
 
-Todo se guarda solo en ese navegador (`localStorage`). Usa «Descargar copia» con regularidad: incluye la plantilla, los partidos y los ajustes.
+Los datos se guardan en Supabase y son los mismos para todo el equipo. «Descargar copia» incluye la plantilla, los partidos y los ajustes, pero no las fotos.
 
 La estructura del código, las puntuaciones y las normas de compatibilidad están en [CLAUDE.md](CLAUDE.md).

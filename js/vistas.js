@@ -37,11 +37,11 @@
       .toUpperCase();
   const photo = (p, cls) => {
     const box = h("div", cls, String(p.dorsal || initials(p.nombre)));
-    if (p.foto) {
+    if (p.fotoUrl) {
       const img = h("img");
       img.alt = `Foto de ${p.nombre}`;
       img.onerror = () => img.remove();
-      img.src = p.foto;
+      img.src = p.fotoUrl;
       box.append(img);
     }
     return box;
@@ -312,7 +312,7 @@
         h(
           "span",
           "",
-          `${a.fecha.split("-").reverse().join("/")} · ${stats.find((s) => s.key === a.key).label} ${change(a.value)} · ${a.motivo}`,
+          `${a.fecha.split("-").reverse().join("/")} · ${stats.find((s) => s.key === a.key).label} ${change(a.value)}${a.motivo ? ` · ${a.motivo}` : ""}`,
         ),
         button("Quitar", "plain", () => actions.unadjust(a.id)),
       ),

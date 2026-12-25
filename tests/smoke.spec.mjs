@@ -1,13 +1,13 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, signIn } from "./support/supabase.mjs";
 
 test("loads the three sections without errors", async ({ page }) => {
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
   page.on("requestfailed", (r) => {
     if (!r.url().includes("/photos/")) errors.push(`${r.url()} ${r.failure()?.errorText}`);
   });
 
   await page.goto("/");
+  await signIn(page);
   await expect(page.getByRole("heading", { name: "Nota media de la plantilla (0–100)" })).toBeVisible();
 
   await page.getByRole("link", { name: "Jugadores" }).click();

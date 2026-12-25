@@ -1,4 +1,4 @@
-/* Lectura, validación, exportación y persistencia. No toca la interfaz. */
+/* Lectura, validación y exportación de jugadores. No toca la interfaz. */
 (function (root) {
   const STORAGE_KEY = "radar-equipo:v1";
   const BASE = ["nombre", "dorsal", "posicion", "nota", "foto", "id"];
@@ -165,30 +165,20 @@
     return result.errors.length ? null : assignIds(result.players);
   }
 
-  const storage = {
-    load(stats) {
+  // What versions before the accounts saved in this browser, in the format of a backup.
+  const LEGACY = { players: STORAGE_KEY, matches: "radar-equipo:partidos:v1", adjustments: "radar-equipo:ajustes:v1" };
+  const legacy = {
+    read() {
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (!saved) return null;
-        return restore(saved.players, stats);
+        const [players, matches, adjustments] = Object.values(LEGACY).map((k) => JSON.parse(localStorage.getItem(k)));
+        if (!players && !matches?.length && !adjustments?.length) return null;
+        return { players: players?.players ?? null, matches: matches ?? [], adjustments: adjustments ?? [] };
       } catch {
         return null;
       }
     },
-    save(players) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ players }));
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    clear() {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {}
-    },
+    clear: () => Object.values(LEGACY).forEach((k) => localStorage.removeItem(k)),
   };
 
-  root.Data = { validate, readFile, toCSV, loadDefaults, storage, restore, assignIds, slug, norm };
+  root.Data = { validate, readFile, toCSV, loadDefaults, legacy, restore, assignIds, slug, norm };
 })(window);
