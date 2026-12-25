@@ -1,0 +1,19 @@
+# Dependencies and test output
+node_modules/
+test-results/
+playwright-report/
+
+# Secrets and local settings
+.env*
+!.env.example
+.vercel/
+.claude/settings.local.json
+
+# Real team data must never be committed
+photos/*
+!photos/LEEME.txt
+partidos*.json
+
+# OS
+.DS_Store
+Thumbs.db

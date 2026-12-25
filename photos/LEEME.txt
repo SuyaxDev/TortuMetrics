@@ -1,0 +1,3 @@
+Copia aquí las fotos con los nombres que indique la columna "foto" (01.jpg, 02.jpg...).
+Recomendado: formato vertical 4:5, al menos 600x750 px.
+Si falta una foto, la web muestra las iniciales del jugador.

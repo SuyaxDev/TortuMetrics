@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar del equipo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Radar del equipo</h1>
+    <nav>
+      <a href="#equipo">Equipo</a>
+      <a href="#jugadores">Jugadores</a>
+      <a href="#partidos">Partidos</a>
+    </nav>
+    <div class="actions" hidden>
+      <label class="btn primary">Importar CSV / Excel
+        <input id="file" type="file" accept=".csv,.xlsx,.xls">
+      </label>
+      <button id="export" class="btn" type="button">Descargar plantilla CSV</button>
+      <button id="reset" class="btn" type="button">Restaurar datos por defecto</button>
+    </div>
+  </header>
+
+  <div id="message" class="message" role="status" hidden></div>
+
+  <main id="v-equipo" class="page" hidden></main>
+
+  <main id="v-partidos" class="page" hidden>
+    <section class="panel">
+      <h2 id="form-title">Nuevo partido</h2>
+      <div class="row">
+        <label class="plain">Importar partido desde Excel <input id="excel" type="file" accept=".xlsx,.xls,.csv"></label>
+        <button type="button" id="template" class="plain">Descargar plantilla de partido</button>
+      </div>
+      <div id="import"></div>
+      <form id="match">
+        <div class="fields">
+          <label>Fecha <input name="fecha" type="date" required></label>
+          <label>Rival <input name="rival" required></label>
+          <label>Lugar <select name="lugar"><option>Local</option><option>Visitante</option></select></label>
+          <label>Sets nuestros <input name="favor" type="number" min="0" max="5" required></label>
+          <label>Sets rival <input name="contra" type="number" min="0" max="5" required></label>
+        </div>
+        <p class="hint">Elige un fundamento y anota cuántas veces ha hecho cada jugador cada acción.</p>
+        <div id="tabs" class="row"></div>
+        <div class="scroll"><table id="sheet"></table></div>
+        <div class="row">
+          <button class="solid">Guardar partido</button>
+          <button type="button" id="cancel" class="plain">Limpiar</button>
+        </div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Partidos grabados</h2>
+      <div id="matches"></div>
+      <div class="row">
+        <button type="button" id="backup" class="plain">Descargar copia</button>
+        <label class="plain">Recuperar copia <input id="restore" type="file" accept=".json"></label>
+      </div>
+    </section>
+  </main>
+
+  <div id="v-jugadores" class="layout" hidden>
+    <aside class="sidebar">
+      <p id="count" class="count"></p>
+      <input id="search" type="search" placeholder="Buscar jugador" aria-label="Buscar jugador por nombre">
+      <ul id="roster"></ul>
+      <p id="empty" hidden>Ningún jugador coincide.</p>
+    </aside>
+
+    <main class="detail">
+      <section class="heading">
+        <div>
+          <p id="meta" class="meta"></p>
+          <h2 id="name"></h2>
+          <p id="note" class="note"></p>
+        </div>
+        <div class="overall">
+          <span>Media</span>
+          <strong id="avg-grade"></strong>
+          <small id="avg-value"></small>
+        </div>
+      </section>
+      <section class="board">
+        <div id="radar" class="radar"></div>
+        <div id="photo" class="photo"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="data/players.js"></script>
+  <script src="js/grades.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/radar.js"></script>
+  <script src="js/importar.js"></script>
+  <script src="js/equipo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
