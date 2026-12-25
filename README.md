@@ -1,10 +1,12 @@
-# Radar del equipo
+# TortuMetrics
+
+Aplicación para registrar métricas de los jugadores del club Tortugas de Alcantarilla.
+
+Para desarrollar, empieza por [CLAUDE.md](CLAUDE.md). Objetivos y tareas: [CHANGELOG.md](CHANGELOG.md).
 
 ## Abrir en local
 - Rápido: doble clic en `index.html` (usa los datos de `data/players.js`).
-- Recomendado (lee `data/players.json`), desde esta carpeta:
-  `python -m http.server 8000` (en macOS/Linux puede ser `python3`) y abre http://localhost:8000
-  Alternativa con Node: `npx serve`
+- Recomendado (lee `data/players.json`): `npm start` y abre http://localhost:8000
 
 Se necesita internet para cargar PapaParse y SheetJS desde su CDN (importación CSV/Excel).
 

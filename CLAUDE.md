@@ -2,6 +2,63 @@
 
 Web de estadísticas de un equipo de voleibol. Lee este archivo y [CHANGELOG.md](CHANGELOG.md) (objetivos, estado y tareas) antes de tocar nada.
 
+## Puesta en marcha
+
+Hazlo una vez en cada equipo nuevo. Si eres Claude, comprueba primero qué está ya instalado y pide permiso antes de instalar programas.
+
+1. **Instala Git y Node.js LTS.** En Windows, Node se instala así; después abre una terminal nueva:
+
+   ```powershell
+   winget install --id OpenJS.NodeJS.LTS --exact --source winget
+   ```
+
+2. **Descarga el proyecto** y entra en su carpeta:
+
+   ```powershell
+   git clone https://github.com/SuyaxDev/TortuMetrics.git
+   ```
+
+   ```powershell
+   cd TortuMetrics
+   ```
+
+3. **Instala las herramientas** (ESLint, Prettier, Playwright y el servidor local) con las versiones de `package-lock.json`:
+
+   ```powershell
+   npm ci
+   ```
+
+4. **Descarga el navegador de pruebas:**
+
+   ```powershell
+   npx playwright install chromium
+   ```
+
+5. **Comprueba que todo funciona:** ambos comandos deben terminar sin errores.
+
+   ```powershell
+   npm run lint
+   ```
+
+   ```powershell
+   npm test
+   ```
+
+6. **Extensiones de VS Code:** al abrir la carpeta, acepta las recomendadas (`.vscode/extensions.json`).
+
+Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` y `npx.cmd`.
+
+| Comando | Para qué |
+|---|---|
+| `npm start` | Abrir la web en http://localhost:8000 |
+| `npm run lint` | Buscar fallos de JavaScript |
+| `npm test` | Probar la web en Chromium, tamaño escritorio y móvil |
+| `npm run format -- archivo.js` | Dar formato a los archivos indicados |
+
+Estas herramientas son solo de desarrollo: la web publicada sigue sin build. No uses `python -m http.server` para las pruebas, porque rechaza conexiones cuando se cargan varias páginas a la vez.
+
+Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
+
 ## Estado y destino
 
 - **Hoy:** web estática con los datos en `localStorage`. Sin login ni servidor.
@@ -9,14 +66,6 @@ Web de estadísticas de un equipo de voleibol. Lee este archivo y [CHANGELOG.md]
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
-
-## Ejecutar en local
-
-```powershell
-python -m http.server 8000
-```
-
-Abre http://localhost:8000. También funciona con doble clic en `index.html`, que lee `data/players.js` en lugar de `players.json`. Hace falta internet para PapaParse y SheetJS (CDN con versión fija).
 
 ## Arquitectura
 
@@ -31,7 +80,7 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 | `js/equipo.js` | `Team` | Partidos, resumen del equipo y navegación por `#equipo`, `#jugadores`, `#partidos` |
 | `app.js` | ninguno | Arranque, lista y ficha de jugadores |
 
-`data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro.
+`data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. El segundo permite abrir `index.html` con doble clic. PapaParse y SheetJS se cargan desde CDN con versión fija, así que hace falta internet.
 
 ## Métricas y puntuación
 
@@ -72,7 +121,7 @@ Los partidos identifican al jugador por su nombre, así que renombrarlo separa s
 
 Los jugadores serán personas reales.
 
-- **Nunca subas al repositorio** nombres, fotos, notas ni copias reales. `data/` solo lleva datos ficticios.
+- **El repositorio de GitHub es público. Nunca subas** nombres, fotos, notas ni copias reales. `data/` solo lleva datos ficticios.
 - **Técnicos:** leen y editan todo. **Jugadores:** leen los datos de todo el equipo y no editan.
 - **Apuntes:** solo los ve el cuerpo técnico. Van en su propia tabla y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
 - El campo `nota` actual pasará a ser un apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
@@ -105,9 +154,12 @@ Los jugadores serán personas reales.
 
 ## Antes de dar algo por terminado
 
-- La web carga sin errores en la consola, en tamaño móvil y escritorio.
+- `npm run lint` y `npm test` pasan. Si añades una función, añade su prueba en `tests/`.
+- La web se ve bien en tamaño móvil y escritorio.
 - Importar, corregir, guardar, editar y borrar un partido sigue funcionando.
 - `partido-prueba-con-errores.xlsx` detecta sus 6 errores y permite corregirlos (el archivo falta, ver tarea T2).
 - Las copias y los CSV antiguos se siguen importando.
 
-Herramientas acordadas, aún sin instalar: Playwright, ESLint y Prettier (necesitan Node). Son solo de desarrollo; la web publicada sigue sin build. Extensiones de VS Code: Live Server, GitHub Pull Requests y Markdown + Mermaid. Lighthouse, antes de cada versión.
+Pasa Lighthouse (en las herramientas de desarrollo de Chrome) antes de cada versión.
+
+El código anterior a Prettier aún no está formateado. No lo formatees dentro de otra tarea: llenaría el PR de cambios ajenos.
