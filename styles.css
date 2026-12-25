@@ -610,17 +610,22 @@ dialog {
 #login-form {
   display: grid;
   gap: 12px;
+  max-width: 340px;
+  margin: 8vh auto 0;
 }
 #login-form label {
   display: grid;
 }
 #login-form input {
+  background: var(--bg);
+  color: var(--ink);
   padding: 7px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
 #login-error {
-  color: #a61b1b;
+  color: #ff8a8a;
+  text-align: center;
 }
 
 /* Tema oscuro, portada y ficha */

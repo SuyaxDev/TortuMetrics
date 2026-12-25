@@ -3,10 +3,10 @@
   const $ = (id) => document.getElementById(id);
   const { scoreToGrade } = window.Grades;
 
-  let defaults,
-    stats,
-    players,
-    selected = 0;
+  let stats,
+    everyone = [], // also the ones who left the squad
+    players = [],
+    selected = null; // player id
 
   const make = (tag, cls, content) => {
     const n = document.createElement(tag);
@@ -27,11 +27,11 @@
   function avatar(player, cls) {
     const box = make("div", `avatar ${cls}`);
     box.append(make("span", "", initials(player.nombre)));
-    if (player.foto) {
+    if (player.fotoUrl) {
       const img = make("img");
       img.alt = `Foto de ${player.nombre}`;
       img.onerror = () => img.remove();
-      img.src = player.foto;
+      img.src = player.fotoUrl;
       box.append(img);
     }
     return box;
@@ -39,12 +39,12 @@
 
   function renderRoster() {
     const query = window.Data.norm($("search").value);
-    const items = players.map((p, i) => [p, i]).filter(([p]) => window.Data.norm(p.nombre).includes(query));
+    const items = players.filter((p) => window.Data.norm(p.nombre).includes(query));
     $("roster").replaceChildren(
-      ...items.map(([p, i]) => {
+      ...items.map((p) => {
         const button = make("button", "player");
         button.type = "button";
-        if (i === selected) button.setAttribute("aria-current", "true");
+        if (p.id === selected) button.setAttribute("aria-current", "true");
         const info = make("span", "player-info");
         info.append(
           make("strong", "", p.nombre),
@@ -52,7 +52,7 @@
         );
         button.append(avatar(p, "small"), info, make("b", "player-grade", scoreToGrade(score(p))));
         button.onclick = () => {
-          select(i);
+          select(p.id);
           if (matchMedia("(max-width: 760px)").matches)
             document.querySelector(".detail").scrollIntoView({ behavior: "smooth" });
         };
@@ -66,51 +66,86 @@
   }
 
   function renderDetail() {
-    window.Views.player($("detail"), players[selected], stats, window.Team.matches(), {
-      photo: savePhoto,
-      base: (values) => updateSelected(values) && message("ok", "Notas base guardadas."),
-      adjust: (item) => afterAdjust(window.Adjustments.add(item)),
-      unadjust: (id) => afterAdjust(window.Adjustments.remove(id)),
+    const player = players.find((p) => p.id === selected);
+    if (!player)
+      return $("detail").replaceChildren(
+        make(
+          "p",
+          "hint",
+          window.Auth.isAdmin()
+            ? "Todavía no hay jugadores. Importa la plantilla desde un CSV o Excel."
+            : "Todavía no hay jugadores.",
+        ),
+      );
+    window.Views.player($("detail"), player, stats, window.Team.matches(), {
+      photo: (file) => savePhoto(player, file),
+      base: (values) => save(() => window.Cloud.savePlayer(player.id, values), "Notas base guardadas."),
+      adjust: (item) => save(() => window.Cloud.addAdjustment(item), "Ajuste guardado."),
+      unadjust: (id) => save(() => window.Cloud.removeAdjustment(id), "Ajuste quitado."),
     });
   }
 
-  function setPlayers(next) {
-    if (!window.Auth.isAdmin() || !window.Data.storage.save(next)) return false;
-    players = next;
-    select(Math.min(selected, players.length - 1));
-    window.Team.refresh();
+  // Saves in the database and shows what is really there. Returns false if it could not be saved.
+  // Meanwhile the page is blocked, because showing the new data rebuilds the forms.
+  async function save(task, done) {
+    document.body.inert = true;
+    try {
+      return await saveAndReload(task, done);
+    } finally {
+      document.body.inert = false;
+    }
+  }
+  async function saveAndReload(task, done) {
+    try {
+      await task();
+    } catch (err) {
+      message("error", "No se ha guardado.", [err.message]);
+      return false;
+    }
+    try {
+      await reload();
+    } catch (err) {
+      message("warn", "Se ha guardado, pero no se han podido cargar los datos. Recarga la página.", [err.message]);
+      return true;
+    }
+    if (done) message("ok", done);
     return true;
   }
-  function updateSelected(values) {
-    if (setPlayers(players.map((p, i) => (i === selected ? { ...p, ...values } : p)))) return true;
-    message("error", "El navegador no permite guardar.");
-    return false;
-  }
-  function afterAdjust(saved) {
-    if (!saved) return message("error", "No se ha podido guardar el ajuste.");
-    select(selected);
-    window.Team.refresh();
+
+  let loading = 0;
+  // background: started by someone else's change, so it must not erase what is being typed.
+  async function reload(background = false) {
+    const mine = ++loading;
+    const data = await window.Cloud.load();
+    if (mine !== loading) return; // a newer load is on its way
+    const list = JSON.stringify(data.players.map((p) => [p.id, p.nombre]));
+    const squadChanged = list !== JSON.stringify(players.map((p) => [p.id, p.nombre]));
+    everyone = data.everyone;
+    players = data.players;
+    window.Adjustments.set(data.adjustments);
+    if (!players.some((p) => p.id === selected)) selected = players[0]?.id ?? null;
+    const typing = background && $("detail").contains(document.activeElement);
+    window.Team.set(data.matches, squadChanged);
+    if (typing) renderRoster();
+    else select(selected);
   }
 
-  // Reduce la foto antes de guardarla en el navegador.
-  async function savePhoto(file) {
-    if (!window.Auth.isAdmin()) return;
-    try {
+  // Reduce la foto antes de subirla.
+  async function savePhoto(player, file) {
+    await save(async () => {
       const image = await createImageBitmap(file),
         canvas = make("canvas");
       const scale = Math.min(1, 400 / Math.max(image.width, image.height));
       canvas.width = Math.round(image.width * scale);
       canvas.height = Math.round(image.height * scale);
       canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      updateSelected({ foto: canvas.toDataURL("image/jpeg", 0.8) });
-    } catch (err) {
-      message("error", "No se pudo guardar la foto.", [err.message]);
-    }
+      await window.Cloud.savePhoto(player, await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8)));
+    }, "Foto guardada.");
   }
 
   // Cambia la selección sin reconstruir la lista, para conservar foco y scroll.
-  function select(i) {
-    selected = i;
+  function select(id) {
+    selected = id;
     const top = $("roster").scrollTop;
     const focused = $("roster").contains(document.activeElement);
     renderRoster();
@@ -135,9 +170,6 @@
   }
 
   $("search").addEventListener("input", renderRoster);
-  // Staff tools are only in the page while the staff is signed in.
-  document.addEventListener("authchange", () => players && renderDetail());
-
   $("file").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
@@ -147,12 +179,20 @@
       const result = window.Data.validate(rows, stats);
       if (result.errors.length)
         return message("error", "No se ha importado nada. Corrige estos errores:", result.errors);
-      players = window.Data.assignIds(result.players, players);
+      // The squad is shared: a blank cell keeps what is already saved.
+      const next = window.Data.assignIds(result.players, everyone).map((p) => {
+        const old = everyone.find((x) => x.id === p.id);
+        return { ...old, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== "" && v !== undefined)) };
+      });
+      const leaving = players.filter((p) => !next.some((n) => n.id === p.id)).map((p) => p.nombre);
+      if (
+        leaving.length &&
+        !confirm(`Dejarán la plantilla, sin perder su historial: ${leaving.join(", ")}. ¿Continuar?`)
+      )
+        return;
+      if (!(await save(() => window.Cloud.saveSquad(next)))) return;
       $("search").value = "";
-      const saved = window.Data.storage.save(players);
-      if (!saved) result.warnings.push("El navegador no permite guardar: los datos se perderán al recargar.");
-      select(0);
-      window.Team.refresh();
+      select(next[0].id);
       const missing = window.Team.missing();
       if (missing.length) result.warnings.push(`Tienen partidos y no están en la plantilla: ${missing.join(", ")}.`);
       message(
@@ -173,32 +213,14 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
 
-  $("reset").onclick = () => {
-    if (!confirm("¿Borrar los datos importados y volver a los de ejemplo?")) return;
-    window.Data.storage.clear();
-    players = defaults;
-    $("search").value = "";
-    select(0);
-    window.Team.refresh();
-    message("ok", "Datos por defecto restaurados.");
-  };
-
   try {
-    const data = await window.Data.loadDefaults();
-    stats = data.stats;
-    const result = window.Data.validate(data.players, stats, 1);
-    if (result.errors.length) return message("error", "Error en los datos base (data/players.json):", result.errors);
-    defaults = window.Data.assignIds(result.players);
-    players = window.Data.storage.load(stats) || defaults;
-    window.Team.init(
-      () => players,
-      stats,
-      message,
-      () => select(selected),
-      setPlayers,
-    );
-    select(0);
+    ({ stats } = await window.Data.loadDefaults());
   } catch (err) {
-    message("error", "No se pudieron cargar los datos base.", [err.message]);
+    return message("error", "No se ha podido cargar la configuración.", [err.message]);
   }
+  await window.Auth.start(async () => {
+    window.Team.init({ players: () => players, everyone: () => everyone, stats, message, save, reload });
+    await reload();
+    window.Team.show();
+  });
 })();

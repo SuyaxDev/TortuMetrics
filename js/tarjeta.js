@@ -192,9 +192,7 @@
       state.image = null;
       paintChips();
       paint();
-      // En file:// una foto local impediría exportar la imagen.
-      const src = player.foto || "";
-      setImage(src.startsWith("data:") || location.protocol !== "file:" ? src : "");
+      setImage(player.fotoUrl || "");
     };
     const select = h(
       "select",

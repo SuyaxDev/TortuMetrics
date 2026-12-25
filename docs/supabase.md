@@ -25,12 +25,19 @@ En **Authentication**, dentro de los ajustes de inicio de sesión, desactiva **A
 
 ### 2. Crear las tablas
 
-1. Abre `supabase/migrations/20261226000000_initial_schema.sql` y copia todo su contenido.
+Los archivos están en `supabase/migrations/`. Hay que ejecutarlos **todos, de uno en uno y por orden de nombre**:
+
+| Archivo                             | Qué hace                                    |
+| ----------------------------------- | ------------------------------------------- |
+| `20261226000000_initial_schema.sql` | Crea las tablas y los permisos              |
+| `20261226120000_shared_data.sql`    | Añade lo que usa la web para leer y guardar |
+
+1. Abre el archivo y copia todo su contenido.
 2. En **SQL Editor**, crea una consulta nueva, pégalo y pulsa **Run**. Si avisa de que la consulta es delicada, es normal: cambia permisos.
 3. Debe terminar sin errores. Si falla, no se aplica nada y se puede volver a intentar.
-4. En **Table Editor** aparecerán 8 tablas vacías.
+4. En **Table Editor** verás 8 tablas vacías y la vista `match_records`.
 
-Se ejecuta una sola vez. Si lo repites, dirá que las tablas ya existen y no cambiará nada.
+Cada archivo se ejecuta una sola vez. Si repites uno, dará un error de que algo ya existe y no cambiará nada. Si la web dice que «falta ejecutar una migración», es que te queda alguno por ejecutar.
 
 ### 3. Crear tu cuenta
 
@@ -51,6 +58,14 @@ Se ejecuta una sola vez. Si lo repites, dirá que las tablas ya existen y no cam
 
 Para añadir a otra persona, repite los pasos con su correo y usa `'staff'` o `'player'`. Una cuenta sin rol puede iniciar sesión, pero no ve nada.
 
+### 4. Entrar y cargar la plantilla
+
+1. Abre la web y entra con tu correo y tu contraseña.
+2. En **Jugadores**, importa el CSV con la plantilla real. Guárdalo siempre fuera de esta carpeta: el repositorio es público.
+3. Si ya usabas la versión anterior en ese navegador, en **Partidos** aparecerá «Subir los datos guardados en este navegador».
+
+Desde ese momento los datos son **los mismos para todo el equipo**: lo que borres o sustituyas, cambia para todos.
+
 ## Tareas habituales
 
 **Cambiar el rol de alguien:**
@@ -62,7 +77,9 @@ where user_id = (select id from auth.users where email = 'persona@correo.com');
 
 **Quitar el acceso:** borra al usuario en **Authentication → Users**. Los partidos que anotó se conservan.
 
-**Dar de baja a un jugador:** pon `active` a `false` en la tabla `players`. No borres la fila: la base de datos lo impide si tiene acciones anotadas, para no perder el historial.
+**Cambiar una contraseña olvidada:** la web todavía no lo permite. Hazlo desde **Authentication → Users**.
+
+**Dar de baja a un jugador:** importa la plantilla sin esa persona, o pon `active` a `false` en la tabla `players`. No borres la fila: la base de datos lo impide si tiene acciones anotadas, para no perder el historial.
 
 **Corregir un nombre:** cambia `nombre`, nunca `id`.
 
@@ -98,6 +115,12 @@ Cada cambio va en un archivo SQL nuevo dentro de `supabase/migrations/`, con la 
 2. Ejecuta `npm test`: prueba los permisos en una base de datos local, sin tocar la real.
 3. Descarga una copia de seguridad.
 4. Pega el archivo en **SQL Editor** y ejecútalo.
+
+## Copias desde la web
+
+En **Partidos**, «Descargar copia» guarda plantilla, partidos, notas tácticas y ajustes. No incluye las fotos ni las cuentas. El archivo contiene datos privados: no lo compartas.
+
+«Recuperar copia» sustituye los datos de todo el equipo. Antes descarga una copia de lo que había. Si algo falla, no cambia nada.
 
 ## No quedarse atado a Supabase
 

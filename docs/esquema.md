@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Qué guardamos, por qué está organizado así y a qué renunciamos con cada decisión. El SQL está en [`supabase/migrations/`](../supabase/migrations/20261226000000_initial_schema.sql) y el uso diario se explica en la [guía de Supabase](supabase.md).
+Qué guardamos, por qué está organizado así y a qué renunciamos con cada decisión. El SQL está en [`supabase/migrations/`](../supabase/migrations/) y el uso diario se explica en la [guía de Supabase](supabase.md).
 
 ## En resumen
 
@@ -39,7 +39,7 @@ erDiagram
   match_events {
     uuid id PK
     text match_id FK
-    text kind "action, point, set_end"
+    text kind "action, point, set_end, rotation"
     text player_id FK
     text skill
     smallint action_index
@@ -81,6 +81,8 @@ El diagrama muestra las columnas principales. Falta en él `profiles`, que une c
 | `player_notes`       | Un apunte sobre un jugador             | No                    |
 | `match_notes`        | Las notas tácticas de un partido       | No                    |
 
+Además hay una vista, `match_records`, que devuelve cada partido con sus acciones ya sumadas. Respeta los mismos permisos que las tablas.
+
 Las fotos no están en las tablas, sino en un almacén privado. `players.foto` solo guarda la ruta.
 
 ## Por qué nos vale
@@ -97,7 +99,7 @@ Las fotos no están en las tablas, sino en un almacén privado. `players.foto` s
 | Apuntes solo para técnicos              | Tablas propias, sin permiso de lectura para los jugadores                                                |
 | Sin cuenta no se ve nada                | Los visitantes no tienen permiso sobre ninguna tabla                                                     |
 
-El esquema permite todo esto, pero la web todavía no lo usa: el inicio de sesión, el directo compartido y el aviso de partidos incompletos están pendientes en el [CHANGELOG](../CHANGELOG.md).
+La web ya usa el esquema para las cuentas, la plantilla, los partidos y el directo. Faltan los apuntes, el directo entre varios y el aviso de partidos incompletos: están en el [CHANGELOG](../CHANGELOG.md).
 
 **¿Cabe en el plan gratuito?** Suponiendo unas 1.000 filas por partido y 30 partidos, son 30.000 filas por temporada. En una prueba local ocuparon unos 4 MB de los 500 disponibles.
 
@@ -125,7 +127,7 @@ El esquema permite todo esto, pero la web todavía no lo usa: el inicio de sesi�
 
 **Por qué no:** los permisos por filas deciden qué **filas** ve cada uno, no qué columnas. Si el jugador puede leer el ajuste, leería también el motivo.
 
-**A cambio:** al crear un ajuste hay que escribir en dos tablas.
+**A cambio:** al crear un ajuste hay que escribir en dos tablas. Lo hace la función `add_adjustment`.
 
 ### 4. Permisos en la base de datos
 
@@ -165,13 +167,21 @@ Las correcciones conservan la acción original, y así se puede deshacer un erro
 
 `favor`, `contra` y `parciales` se podrían deducir de los puntos, pero se guardan. Un partido importado desde Excel no tiene los puntos uno a uno, y sin esas columnas no tendría resultado.
 
-**A cambio:** en los partidos en directo el dato está en dos sitios. La web tendrá que actualizar el resultado al cerrar cada set.
+**A cambio:** en los partidos en directo el dato está en dos sitios. Mientras se juega manda lo anotado; al finalizar, se guarda el resultado y desde entonces manda este, porque se puede corregir a mano.
 
 ### 10. Datos en español y estructura en inglés
 
 Los datos que ya existían (`nombre`, `rival`, `saque`…) conservan su nombre, porque están en los Excel y en las copias. Lo nuevo va en inglés, como el resto del código. La mezcla es menos elegante, pero evita traducir en cada importación.
 
-### 11. PostgreSQL estándar
+### 11. Guardar en una sola operación
+
+Un partido, una plantilla o una copia afectan a muchas filas. Se guardan con funciones de la base de datos (`save_match`, `save_squad`, `restore_backup`), que lo guardan todo o nada. Si se corta la conexión, no queda un partido a medias. Las funciones usan los permisos de quien las llama, así que no abren ninguna puerta nueva.
+
+Al corregir un partido, solo se anulan y se sustituyen los recuentos que han cambiado.
+
+**A cambio:** parte de la lógica está en SQL, y cambiarla exige una migración.
+
+### 12. PostgreSQL estándar
 
 Las tablas y los permisos son SQL normal, guardado en este repositorio. Solo las cuentas y las fotos dependen de Supabase, así que cambiar de servicio sería asumible.
 
@@ -180,7 +190,7 @@ Las tablas y los permisos son SQL normal, guardado en este repositorio. Solo las
 - **Las notas base no guardan historial.** Hay un valor por jugador: si se cambia, cambia también la nota de temporadas anteriores. Si queréis una base por temporada, hará falta otra tabla.
 - **Todos los técnicos pueden lo mismo.** Cualquiera puede editar, borrar partidos o cambiar roles. `created_by` indica quién anotó cada cosa, pero un técnico podría modificarlo: sirve de referencia, no de prueba.
 - **Borrar un partido borra sus acciones** y sus notas, sin papelera. Solo se recuperan desde una copia.
-- **El directo necesitará ampliar el esquema:** falta activar la actualización en tiempo real y decidir cómo se registran los cambios manuales de rotación y de saque.
+- **El directo se consulta cada 10 segundos,** no al instante. La actualización inmediata llegará con el directo entre varios (T9).
 - **Los partidos son al mejor de cinco sets.** Otro formato obligaría a cambiar los límites.
 
 ## Cómo se ha comprobado

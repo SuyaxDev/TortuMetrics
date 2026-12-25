@@ -13,23 +13,36 @@
   <body>
     <header class="topbar">
       <h1>Radar del equipo</h1>
-      <nav>
+      <nav hidden>
         <a href="#equipo">Equipo</a>
         <a href="#jugadores">Jugadores</a>
         <a href="#partidos">Partidos</a>
       </nav>
-      <button id="login-open" class="btn" type="button">Entrar</button>
+      <button id="logout" class="btn" type="button" hidden>Salir</button>
       <div class="actions admin-only" hidden>
         <label class="btn primary"
           >Importar CSV / Excel
           <input id="file" type="file" accept=".csv,.xlsx,.xls" />
         </label>
         <button id="export" class="btn" type="button">Descargar plantilla CSV</button>
-        <button id="reset" class="btn" type="button">Restaurar datos por defecto</button>
       </div>
     </header>
 
     <div id="message" class="message" role="status" hidden></div>
+
+    <main id="gate" class="page" hidden>
+      <form id="login-form" class="panel">
+        <h2>Entrar</h2>
+        <label>Correo <input name="correo" type="email" autocomplete="username" required /></label>
+        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required /></label>
+        <button class="solid">Entrar</button>
+      </form>
+      <p id="login-error" role="alert" hidden></p>
+      <section id="no-role" class="panel" hidden>
+        <h2>Tu cuenta todavía no tiene acceso</h2>
+        <p>Pide al cuerpo técnico que te asigne un rol y vuelve a cargar la página.</p>
+      </section>
+    </main>
 
     <main id="v-equipo" class="page" hidden></main>
 
@@ -93,6 +106,7 @@
         <div class="row admin-only">
           <button type="button" id="backup" class="plain">Descargar copia</button>
           <label class="plain">Recuperar copia <input id="restore" type="file" accept=".json" /></label>
+          <button type="button" id="legacy" class="plain" hidden>Subir los datos guardados en este navegador</button>
         </div>
       </section>
     </main>
@@ -108,26 +122,22 @@
       <main id="detail" class="detail"></main>
     </div>
 
-    <dialog id="login">
-      <form id="login-form">
-        <h2>Entrar para editar</h2>
-        <label>Usuario <input name="usuario" autocomplete="username" required /></label>
-        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required /></label>
-        <p id="login-error" role="alert" hidden>Usuario o contraseña incorrectos.</p>
-        <div class="row">
-          <button class="solid">Entrar</button><button type="button" id="login-cancel" class="plain">Cancelar</button>
-        </div>
-      </form>
-    </dialog>
-
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+      integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
+      crossorigin="anonymous"
+    ></script>
     <script src="data/players.js"></script>
+    <script src="js/config.js"></script>
     <script src="js/grades.js"></script>
     <script src="js/data.js"></script>
     <script src="js/radar.js"></script>
     <script src="js/importar.js"></script>
     <script src="js/notas.js"></script>
+    <script src="js/events.js"></script>
+    <script src="js/cloud.js"></script>
     <script src="js/login.js"></script>
     <script src="js/adjustments.js"></script>
     <script src="js/vistas.js"></script>

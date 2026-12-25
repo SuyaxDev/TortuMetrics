@@ -1,20 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { test, expect } from "@playwright/test";
+import { test, expect, signIn, stored } from "./support/supabase.mjs";
 
-const KEY = "radar-equipo:partidos:v1";
-const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "[]"), KEY);
+const saved = async (page) => (await stored(page)).matches;
 const fillMatch = async (page, rival = "Rival A") => {
   const form = page.locator("#match");
   await form.getByLabel("Fecha").fill("2026-12-20");
   await form.getByLabel("Rival", { exact: true }).fill(rival);
   await page.getByLabel("Sets nuestros").fill("3");
   await page.getByLabel("Sets rival").fill("1");
-};
-const login = async (page) => {
-  await page.getByRole("button", { name: "Entrar" }).click();
-  await page.getByLabel("Usuario").fill("admin");
-  await page.getByLabel("Contraseña").fill("admin");
-  await page.locator("#login-form").getByRole("button", { name: "Entrar" }).click();
 };
 const jsonFile = (data) => ({
   name: "partidos.json",
@@ -33,16 +26,11 @@ const match = (jugadores, extra = {}) => ({
 });
 
 test.beforeEach(async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.pageErrors = errors;
-  page.on("dialog", (d) => d.accept());
   await page.goto("/#partidos");
-  await login(page);
+  await signIn(page);
   await page.locator("#manual summary").click();
   await expect(page.locator("#sheet")).toContainText("Álex Moreno");
 });
-test.afterEach(({ page }) => expect(page.pageErrors).toEqual([]));
 
 test("creates, edits and deletes a match", async ({ page }) => {
   await fillMatch(page);
@@ -55,6 +43,7 @@ test("creates, edits and deletes a match", async ({ page }) => {
   expect((await saved(page))[0].jugadores).toEqual({ "alex-moreno": { saque: [3, 0, 1], recepcion: [2, 0, 0, 0] } });
 
   await page.reload();
+  await expect(page.locator("#matches")).toContainText("Rival A");
   await page.getByRole("link", { name: "Equipo", exact: true }).click();
   await expect(page.locator("#v-equipo tr", { hasText: "Álex Moreno" }).last()).toContainText("+6");
   await expect(page.locator("#v-equipo .mvp")).toContainText("Álex Moreno");
@@ -142,7 +131,7 @@ test("imports a player CSV with the old English columns", async ({ page }) => {
   const csv = "nombre;dorsal;power;jump;stamina;strategy;technique;speed\nJugador Prueba;5;10;20;30;40;50;60";
   await page.locator("#file").setInputFiles({ name: "old.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.locator("#detail h2").first()).toHaveText("Jugador Prueba");
-  const players = await page.evaluate(() => JSON.parse(localStorage.getItem("radar-equipo:v1")).players);
+  const players = (await stored(page)).players;
   expect(players[0]).toMatchObject({
     saque: 10,
     recepcion: 20,

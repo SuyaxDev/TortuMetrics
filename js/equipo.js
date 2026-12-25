@@ -1,6 +1,5 @@
 /* Partidos grabados, estadísticas globales y navegación entre apartados. */
 (function (root) {
-  const KEY = "radar-equipo:partidos:v1";
   const $ = (id) => document.getElementById(id);
   const make = (tag, content, cls) => {
     const n = document.createElement(tag);
@@ -8,13 +7,14 @@
     if (content !== undefined) n.textContent = content;
     return n;
   };
+  const SYNC = 10000; // ms between checks of the live match
   let getPlayers,
+    app,
     stats,
     notify,
-    changed,
     matches = [],
     editing = null,
-    locked = false;
+    formId = null; // id of the match in the form, so sending it twice does not duplicate it
 
   const valid = (list) =>
     Array.isArray(list) &&
@@ -31,23 +31,6 @@
           (j) => j && Object.values(j).every((v) => Array.isArray(v) && v.every(Number.isFinite)),
         ),
     );
-
-  function save(next) {
-    if (!root.Auth.isAdmin()) return false;
-    // Si lo guardado no se pudo leer, no se sobrescribe.
-    if (locked) {
-      notify("error", "Los partidos guardados no se pueden leer; no se ha cambiado nada.");
-      return false;
-    }
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      notify("error", "El navegador no permite guardar el partido.");
-      return false;
-    }
-    matches = next;
-    return true;
-  }
 
   function table(head, rows) {
     const t = make("table"),
@@ -101,14 +84,14 @@
         };
 
   // Version 3 links records to player ids; earlier matches used the name.
-  function upgrade(old) {
+  function upgrade(old, known) {
     const m = fromTotals(old);
     if (m.v === 3) return m;
     const jugadores = {},
       nombres = {};
     Object.entries(m.jugadores).forEach(([name, record]) => {
       const { norm, slug } = root.Data;
-      const id = getPlayers().find((p) => norm(p.nombre) === norm(name))?.id ?? slug(name);
+      const id = known.find((p) => norm(p.nombre) === norm(name))?.id ?? slug(name);
       jugadores[id] = record;
       nombres[id] = name;
     });
@@ -129,24 +112,87 @@
     if (banner) banner.hidden = !match;
     if (!match) return box.replaceChildren();
     if (banner) banner.textContent = `Partido en juego: vs ${match.rival} · Ver en directo`;
+    const id = match.id;
     root.Live.render(box, match, {
       players: getPlayers(),
       stats,
       notify,
-      store: (next) => save(matches.map((m) => (m.id === next.id ? next : m))),
-      finish: (next) => {
-        if (save(matches.map((m) => (m.id === next.id ? next : m)))) {
-          renderLive();
-          update();
-        }
+      // The screen changes at once; the database is updated right after, in order.
+      log: (next, events) => {
+        replace(next);
+        send(() => root.Cloud.addEvents(id, events));
       },
-      remove: () => {
-        if (confirm("¿Borrar el partido en juego?") && save(matches.filter((m) => m.id !== match.id))) {
-          renderLive();
-          update();
-        }
+      undo: (next, ids) => {
+        replace(next);
+        send(() => root.Cloud.voidEvents(ids));
+      },
+      note: (next) => {
+        replace(next);
+        send(() => root.Cloud.saveNote(id, next.notas));
+      },
+      finish: async (next) => {
+        if (!failing) await queue;
+        if (failing) return notify("error", "Hay cambios sin guardar. Espera a recuperar la conexión para finalizar.");
+        await app.save(() => root.Cloud.finishMatch(next), "Partido finalizado.");
+      },
+      remove: async () => {
+        if (!confirm("¿Borrar el partido en juego para todo el equipo?")) return;
+        await app.save(() => root.Cloud.removeMatch(id), "Partido borrado.");
       },
     });
+  }
+
+  // ---- Live match: saving and following
+  let queue = Promise.resolve(),
+    pending = 0,
+    failing = false,
+    stamp = 0; // changes with every local action, to discard answers that are already old
+  const replace = (next) => {
+    matches = matches.map((m) => (m.id === next.id ? next : m));
+    renderMatches();
+  };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  // One at a time and in order. Without connection it keeps trying: the ids avoid duplicates.
+  function send(task) {
+    pending++;
+    stamp++;
+    queue = queue.then(async () => {
+      for (;;) {
+        try {
+          await task();
+          if (failing) notify("ok", "Conexión recuperada. Todo está guardado.");
+          failing = false;
+          break;
+        } catch (err) {
+          if (!err.offline) {
+            notify("error", "No se ha guardado el último cambio.", [err.message]);
+            break;
+          }
+          if (!failing) notify("error", "Sin conexión. No cierres la página: se guardará al recuperarla.");
+          failing = true;
+          await wait(3000);
+        }
+      }
+      if (!--pending) sync();
+    });
+  }
+
+  // Brings what others have saved in the live match. A match that starts or ends reloads everything.
+  async function sync() {
+    if (document.hidden || pending) return;
+    const mark = stamp;
+    try {
+      const live = await root.Cloud.matches(true);
+      if (pending || mark !== stamp) return;
+      const current = matches.filter((m) => m.live);
+      if (live.map((m) => m.id).join() !== current.map((m) => m.id).join()) return await app.reload(true);
+      if (JSON.stringify(live) === JSON.stringify(current)) return;
+      matches = matches.map((m) => live.find((x) => x.id === m.id) ?? m);
+      renderMatches();
+      if (!$("live").contains(document.activeElement) || document.activeElement.tagName !== "TEXTAREA") renderLive();
+      renderViewer();
+    } catch {} // the next check tries again
   }
 
   function renderTeam() {
@@ -294,6 +340,7 @@
   function edit(match) {
     const form = $("match");
     editing = match?.id ?? null;
+    formId = editing ?? crypto.randomUUID();
     form.reset();
     if (match)
       ["fecha", "rival", "lugar", "favor", "contra", "parciales"].forEach((f) => {
@@ -321,12 +368,9 @@
           $("manual").open = true;
           $("form-title").scrollIntoView();
         };
-        remove.onclick = () => {
-          if (!confirm(`¿Borrar el partido contra ${m.rival}?`)) return;
-          if (!save(matches.filter((x) => x.id !== m.id))) return;
-          if (editing === m.id) edit();
-          renderLive();
-          update();
+        remove.onclick = async () => {
+          if (!confirm(`¿Borrar para todo el equipo el partido contra ${m.rival}?`)) return;
+          if ((await app.save(() => root.Cloud.removeMatch(m.id), "Partido borrado.")) && editing === m.id) edit();
         };
         change.classList.add("admin-only");
         remove.classList.add("admin-only");
@@ -374,49 +418,38 @@
     document.querySelectorAll(".topbar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === `#${page}`));
   }
 
-  function update() {
+  // New data from the database. The typed forms stay, unless the squad has changed.
+  function set(next, squadChanged) {
+    matches = next;
     renderMatches();
     renderTeam();
-    changed();
+    renderLive();
+    renderViewer();
+    if (!squadChanged) return;
+    renderSheet();
+    $("import").replaceChildren();
   }
 
-  function init(players, statList, message, onChange, setPlayers) {
-    changed = onChange;
-    getPlayers = players;
-    stats = statList;
-    notify = message;
-    try {
-      const local = localStorage.getItem(KEY);
-      const saved = JSON.parse(local || "[]");
-      if (!valid(saved)) throw new Error();
-      matches = saved.map(upgrade);
-    } catch {
-      locked = true;
-      notify("error", "No se han podido leer los partidos guardados.");
-    }
+  function init(context) {
+    app = context;
+    getPlayers = context.players;
+    stats = context.stats;
+    notify = context.message;
 
-    $("match").onsubmit = (e) => {
+    $("match").onsubmit = async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const match = {
-        ...matches.find((m) => m.id === editing),
         ...f,
-        v: 3,
-        id: editing ?? String(Date.now()),
+        id: formId,
         rival: f.rival.trim(),
         favor: Number(f.favor),
         contra: Number(f.contra),
         jugadores: readSheet(),
       };
-      match.nombres = Object.fromEntries(Object.keys(match.jugadores).map((id) => [id, nameOf(id)]));
-      // Set scores typed by hand replace the ones recorded live.
-      if (match.sets && match.parciales !== match.sets.map((s) => s.join("-")).join(" ")) delete match.sets;
       if (!match.rival || match.favor === match.contra)
         return notify("error", "Indica el rival y un resultado en sets sin empate.");
-      if (!save([...matches.filter((m) => m.id !== match.id), match])) return;
-      edit();
-      update();
-      notify("ok", `Partido contra ${match.rival} guardado.`);
+      if (await app.save(() => root.Cloud.saveMatch(match), `Partido contra ${match.rival} guardado.`)) edit();
     };
     $("template").onclick = () =>
       root.XLSX
@@ -447,75 +480,77 @@
       }
     };
     $("cancel").onclick = () => edit();
-    $("start").onsubmit = (e) => {
+    $("start").onsubmit = async (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      if (!f.rival.trim()) return;
-      if (save([...matches, root.Live.fresh({ ...f, rival: f.rival.trim() })])) {
-        e.target.reset();
-        renderLive();
-        update();
-      }
+      const form = e.target,
+        button = form.querySelector("button");
+      const f = Object.fromEntries(new FormData(form));
+      if (!f.rival.trim() || button.disabled) return;
+      button.disabled = true;
+      const match = { ...f, rival: f.rival.trim(), id: crypto.randomUUID(), live: true, favor: 0, contra: 0 };
+      if (await app.save(() => root.Cloud.saveMatch({ ...match, jugadores: {} }))) form.reset();
+      button.disabled = false;
     };
-    $("backup").onclick = () => {
-      const copy = { v: 3, players: getPlayers(), matches, adjustments: root.Adjustments.all() };
-      const link = make("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }));
-      link.download = "copia-equipo.json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    };
+    $("backup").onclick = download;
     $("restore").onchange = async (e) => {
       const file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
+      let data;
       try {
-        const data = JSON.parse(await file.text());
-        // Old copies are a plain list of matches.
-        const full = !Array.isArray(data);
-        const list = full ? data.matches : data;
-        const squad = full ? root.Data.restore(data.players, stats) : null;
-        if (!valid(list) || (full && (!squad || !root.Adjustments.valid(data.adjustments)))) throw new Error();
-        const question = full
-          ? `¿Sustituir la plantilla, los ajustes y los ${matches.length} partidos actuales por los de la copia (${squad.length} jugadores y ${list.length} partidos)?`
-          : `¿Sustituir los ${matches.length} partidos actuales por los ${list.length} de la copia?`;
-        if (!confirm(question)) return;
-        if (full && !(setPlayers(squad) && root.Adjustments.replace(data.adjustments)))
-          return notify("error", "El navegador no permite guardar la copia completa.");
-        if (save(list.map(upgrade))) {
-          edit();
-          renderLive();
-          update();
-        }
-      } catch {
-        notify("error", "El archivo no es una copia válida.");
-      }
+        data = JSON.parse(await file.text());
+      } catch {}
+      await restore(data);
+    };
+    const old = root.Data.legacy.read();
+    $("legacy").hidden = !old;
+    $("legacy").onclick = async () => {
+      if (!(await restore(old))) return;
+      root.Data.legacy.clear();
+      $("legacy").hidden = true;
     };
     root.addEventListener("hashchange", show);
-    // Si se anota en otra pestaña de este navegador, se actualiza sola.
-    root.addEventListener("storage", (e) => {
-      if (e.key !== KEY) return;
-      try {
-        const next = JSON.parse(e.newValue || "[]");
-        if (!valid(next)) return;
-        matches = next.map(upgrade);
-        renderLive();
-        update();
-        renderViewer();
-      } catch {}
-    });
+    root.addEventListener("focus", sync);
+    setInterval(sync, SYNC);
+    root.addEventListener("beforeunload", (e) => pending && e.preventDefault());
     edit();
-    renderLive();
-    update();
-    show();
   }
 
-  // Tras cambiar la plantilla, conserva lo que ya estuviera escrito.
-  function refresh() {
-    renderSheet();
-    renderTeam();
-    renderLive();
-    $("import").replaceChildren();
+  function download() {
+    const players = structuredClone(getPlayers());
+    players.forEach((p) => {
+      delete p.fotoUrl; // links to photos expire
+      delete p.active;
+    });
+    const copy = { v: 3, players, matches, adjustments: root.Adjustments.all() };
+    const link = make("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }));
+    link.download = "copia-equipo.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  // Replaces the data of the whole team with a copy. Old copies are a plain list of matches.
+  async function restore(data) {
+    const { matches: list, players, adjustments } = Array.isArray(data) ? { matches: data } : (data ?? {});
+    const squad = players ? root.Data.restore(players, stats) : null;
+    if (!valid(list) || (players && !squad) || (adjustments && !root.Adjustments.valid(adjustments))) {
+      notify("error", "El archivo no es una copia válida.");
+      return false;
+    }
+    const what = [
+      squad && `la plantilla (${squad.length} jugadores)`,
+      adjustments && `los ajustes (${adjustments.length})`,
+      `los partidos (${matches.length} actuales por ${list.length} de la copia)`,
+    ].filter(Boolean);
+    const question = `Se sustituirán, para todo el equipo: ${what.join(", ")}. Antes se descargará una copia de lo actual. ¿Continuar?`;
+    if (!confirm(question)) return false;
+    download();
+    const known = [...(squad ?? []), ...app.everyone()];
+    const backup = { squad, adjustments, matches: list.map((m) => upgrade(m, known)) };
+    const saved = await app.save(() => root.Cloud.restore(backup), "Copia recuperada.");
+    if (saved) edit();
+    return saved;
   }
 
   // Players with recorded matches that are no longer in the squad.
@@ -524,5 +559,5 @@
       .filter((id) => !getPlayers().some((p) => p.id === id))
       .map(nameOf);
 
-  root.Team = { init, refresh, missing, matches: done };
+  root.Team = { init, set, show, missing, matches: done };
 })(window);

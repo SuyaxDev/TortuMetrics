@@ -1,49 +1,16 @@
-import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
-import { PGlite } from "@electric-sql/pglite";
+import { createDatabase, runAs, USER } from "../support/database.mjs";
 
-// Runs the real migration on a local Postgres, with the minimum Supabase provides around it.
-const SUPABASE_STUB = `
-  create role anon; create role authenticated;
-  create schema auth; create schema storage;
-  grant usage on schema public, auth, storage to anon, authenticated;
-  -- Older projects grant everything on new tables: the migration must take it back.
-  alter default privileges in schema public grant all on tables to anon, authenticated;
-  create table auth.users (id uuid primary key);
-  create function auth.uid() returns uuid language sql stable
-    as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
-  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id serial primary key, bucket_id text, name text);
-  alter table storage.objects enable row level security;
-  grant all on storage.objects to anon, authenticated;
-  grant usage on sequence storage.objects_id_seq to anon, authenticated;`;
-const USER = {
-  staff: "00000000-0000-0000-0000-000000000001",
-  player: "00000000-0000-0000-0000-000000000002",
-  noRole: "00000000-0000-0000-0000-000000000003",
-};
-const SHARED = ["players", "matches", "match_events", "adjustments"];
+const SHARED = ["players", "matches", "match_events", "adjustments", "match_records"];
 const PRIVATE = ["adjustment_reasons", "player_notes", "match_notes"];
 const DENIED = /permission denied|row-level security/;
 let db;
 
-const as = async (who, sql) => {
-  await db.exec(`set role ${who === "anon" ? "anon" : "authenticated"}; set request.uid = '${USER[who] ?? ""}';`);
-  try {
-    return await db.query(sql);
-  } finally {
-    await db.exec("reset role; reset request.uid;");
-  }
-};
+const as = (who, sql, params) => runAs(db, USER[who], sql, params);
 const count = async (who, table) => (await as(who, `select * from ${table}`)).rows.length;
 
 test.beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(SUPABASE_STUB);
-  await db.exec(await readFile("supabase/migrations/20261226000000_initial_schema.sql", "utf8"));
-  await db.exec(`
-    insert into auth.users values ('${USER.staff}'), ('${USER.player}'), ('${USER.noRole}');
-    insert into public.profiles (user_id, role) values ('${USER.staff}', 'staff'), ('${USER.player}', 'player');`);
+  db = await createDatabase();
   // Everything below is written through the staff permissions.
   await as("staff", "insert into public.players (id, nombre) values ('persona-uno', 'Persona Uno')");
   await as(
@@ -126,4 +93,56 @@ test("invalid events are rejected and the author is recorded", async () => {
   await expect(insert("kind", "'point'")).rejects.toThrow(/point_is_complete/);
   const { rows } = await as("staff", "select created_by from public.match_events");
   expect(rows).toEqual([{ created_by: USER.staff }]);
+});
+
+const total = async () =>
+  (await as("staff", "select actions, status from public.match_records where id = 'm2'")).rows[0];
+const saveMatch = (who, match, actions) =>
+  as(who, "select public.save_match($1, $2)", [
+    JSON.stringify({ id: "m2", fecha: "2026-12-21", rival: "Rival", lugar: "Local", favor: 3, contra: 0, ...match }),
+    JSON.stringify(actions),
+  ]);
+const action = (skill, action_index, amount) => ({ player_id: "persona-uno", skill, action_index, amount });
+
+test("only the staff can use the saving functions", async () => {
+  for (const who of ["player", "noRole", "anon"]) {
+    await expect(saveMatch(who, {}, []), who).rejects.toThrow(DENIED);
+    await expect(as(who, "select public.save_squad('[]')"), who).rejects.toThrow(DENIED);
+    await expect(as(who, `select public.restore_backup('{"names":{},"matches":[]}')`), who).rejects.toThrow(DENIED);
+    await expect(
+      as(who, "select public.add_adjustment('persona-uno', 'saque', 5, '2026-12-20', 'x')"),
+      who,
+    ).rejects.toThrow(DENIED);
+  }
+  expect(await count("staff", "public.players")).toBe(1);
+  expect(await count("staff", "public.matches")).toBe(1);
+});
+
+test("correcting a match only replaces the counts that changed", async () => {
+  await saveMatch("staff", {}, [action("saque", 0, 3), action("ataque", 1, 2)]);
+  await saveMatch("staff", {}, [action("saque", 0, 5), action("ataque", 1, 2)]);
+  expect((await total()).actions).toEqual([
+    ["persona-uno", "ataque", 1, 2],
+    ["persona-uno", "saque", 0, 5],
+  ]);
+  const { rows } = await as(
+    "staff",
+    "select skill, amount, voided_at is not null as voided from public.match_events where match_id = 'm2' order by seq",
+  );
+  expect(rows).toHaveLength(3); // the wrong count is voided, not deleted
+  expect(rows.filter((r) => r.voided)).toEqual([{ skill: "saque", amount: 3, voided: true }]);
+  await saveMatch("staff", {}, []);
+  expect((await total()).actions).toEqual([]);
+});
+
+test("a match with an error is not saved halfway", async () => {
+  await expect(saveMatch("staff", { rival: "Otro" }, [action("saque", 9, 1)])).rejects.toThrow(/action_is_complete/);
+  const { rows } = await as("staff", "select rival from public.matches where id = 'm2'");
+  expect(rows).toEqual([{ rival: "Rival" }]);
+});
+
+test("a wrong backup leaves everything as it was", async () => {
+  const backup = { names: {}, matches: [{ match: { id: "m9" }, actions: [], timeline: [] }] };
+  await expect(as("staff", "select public.restore_backup($1)", [JSON.stringify(backup)])).rejects.toThrow();
+  expect(await count("staff", "public.matches")).toBe(2);
 });

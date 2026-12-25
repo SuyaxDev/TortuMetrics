@@ -1,0 +1,223 @@
+/* Shared data in Supabase. No interface here. The database decides what each account can read or save. */
+(function (root) {
+  const PHOTO_HOURS = 24; // how long a photo link works
+  const PAGE = 1000; // most rows Supabase returns at once
+  const client = root.supabase?.createClient(root.CONFIG.url, root.CONFIG.key);
+  const FIELDS = ["id", "nombre", "dorsal", "posicion", "foto", "nota"];
+  const SKILLS = Object.keys(root.Importer.ACTIONS);
+  let names = {};
+
+  // Every answer goes through here, so no error is ignored.
+  async function ask(request) {
+    const { data, error, status } = await request;
+    if (!error) return data;
+    const offline = !status || status >= 500;
+    const text = offline
+      ? "No hay conexión con la base de datos."
+      : error.code === "42501"
+        ? "Tu cuenta no tiene permiso para hacer esto."
+        : /^PGRST20/.test(error.code)
+          ? "La base de datos no está al día: falta ejecutar una migración (docs/supabase.md)."
+          : error.message;
+    throw Object.assign(new Error(text), { offline });
+  }
+  async function all(table, order) {
+    const rows = [];
+    for (;;) {
+      const page = await ask(
+        client
+          .from(table)
+          .select("*")
+          .order(order)
+          .range(rows.length, rows.length + PAGE - 1),
+      );
+      rows.push(...page);
+      if (page.length < PAGE) return rows;
+    }
+  }
+
+  // ---- Accounts
+  async function signIn(email, password) {
+    if (!client) throw new Error("No se ha podido cargar la conexión. Revisa internet y recarga la página.");
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    if (!error) return;
+    if (error.code === "invalid_credentials") throw new Error("Correo o contraseña incorrectos.");
+    throw new Error(error.status ? error.message : "No hay conexión con la base de datos.");
+  }
+  // null without session; role is null while the staff has not given one to the account.
+  async function account() {
+    const { data } = (await client?.auth.getSession()) ?? {};
+    if (!data?.session) return null;
+    const rows = await ask(client.from("profiles").select("role").eq("user_id", data.session.user.id));
+    return { role: rows[0]?.role ?? null };
+  }
+  async function signOut() {
+    const { error } = await client.auth.signOut({ scope: "local" });
+    if (error) throw new Error("No se ha podido salir. Comprueba la conexión.");
+  }
+  const onSignOut = (fn) => client?.auth.onAuthStateChange((event) => event === "SIGNED_OUT" && fn());
+
+  // ---- Reading
+  async function matches(onlyLive) {
+    const [records, notes] = await Promise.all([
+      onlyLive ? ask(client.from("match_records").select("*").eq("status", "live")) : all("match_records", "id"),
+      all("match_notes", "match_id"),
+    ]);
+    const note = Object.fromEntries(notes.map((n) => [n.match_id, n.texto]));
+    return records.map((r) => root.Events.fromRecord(r, names, note[r.id]));
+  }
+
+  // Photos are private: they are shown with links that expire.
+  async function withPhotos(players) {
+    const stored = players.filter((p) => p.foto && !/^https?:/i.test(p.foto)).map((p) => p.foto);
+    const links = {};
+    if (stored.length) {
+      const { data } = await client.storage.from("photos").createSignedUrls(stored, PHOTO_HOURS * 3600);
+      data?.forEach((d) => (links[d.path] = d.signedUrl));
+    }
+    return players.map((p) => ({ ...p, fotoUrl: links[p.foto] ?? (/^https?:/i.test(p.foto) ? p.foto : "") }));
+  }
+
+  async function load() {
+    const [rows, adjustments, reasons] = await Promise.all([
+      all("players", "id"),
+      all("adjustments", "id"),
+      all("adjustment_reasons", "adjustment_id"),
+    ]);
+    names = Object.fromEntries(rows.map((p) => [p.id, p.nombre]));
+    const everyone = rows
+      .map((row) => {
+        const p = { active: row.active, nota: "" };
+        [...FIELDS, ...SKILLS].forEach((f) => row[f] !== null && row[f] !== undefined && (p[f] = row[f]));
+        return p;
+      })
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+    const reason = Object.fromEntries(reasons.map((r) => [r.adjustment_id, r.motivo]));
+    const [players, list] = await Promise.all([withPhotos(everyone.filter((p) => p.active)), matches()]);
+    return {
+      everyone,
+      players,
+      matches: list,
+      adjustments: adjustments.map((a) => ({
+        id: a.id,
+        player: a.player_id,
+        key: a.skill,
+        value: Number(a.value),
+        fecha: a.fecha,
+        motivo: reason[a.id] ?? "",
+      })),
+    };
+  }
+
+  // ---- Saving
+  const clean = (p) => Object.fromEntries([...FIELDS, ...SKILLS].map((f) => [f, p[f] ?? null]));
+  const matchRow = (m) => ({
+    id: m.id,
+    fecha: m.fecha,
+    rival: m.rival,
+    lugar: m.lugar || "Local",
+    status: m.live ? "live" : "complete",
+    favor: m.favor,
+    contra: m.contra,
+    parciales: m.parciales ?? "",
+  });
+
+  async function uploadPhoto(id, blob) {
+    const path = `${id}-${Date.now()}.jpg`;
+    const { error } = await client.storage.from("photos").upload(path, blob, { contentType: blob.type });
+    if (error) throw new Error(`No se ha podido subir la foto. ${error.message}`);
+    return path;
+  }
+  async function savePhoto(player, blob) {
+    const foto = await uploadPhoto(player.id, blob);
+    await savePlayer(player.id, { foto });
+    if (player.foto && !/^https?:/i.test(player.foto)) await client.storage.from("photos").remove([player.foto]);
+  }
+  // Old copies carry the photos inside the list: they are moved to the private storage.
+  const storePhotos = (players) =>
+    Promise.all(
+      players.map(async (p) =>
+        /^data:image\//i.test(p.foto) ? { ...p, foto: await uploadPhoto(p.id, await (await fetch(p.foto)).blob()) } : p,
+      ),
+    );
+
+  async function changed(request) {
+    const rows = await ask(request.select("id"));
+    if (!rows.length) throw new Error("Ya no existe o tu cuenta no tiene permiso para cambiarlo.");
+  }
+  const savePlayer = (id, values) => {
+    const row = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v ?? null]));
+    return changed(client.from("players").update(row).eq("id", id));
+  };
+  const saveSquad = async (players) =>
+    ask(client.rpc("save_squad", { p_players: (await storePhotos(players)).map(clean) }));
+  const saveMatch = (m) => ask(client.rpc("save_match", { p_match: matchRow(m), p_actions: root.Events.actionsOf(m) }));
+  // Only the result: the actions may include some from other people that this screen has not seen yet.
+  const finishMatch = ({ id, favor, contra, parciales }) =>
+    changed(client.from("matches").update({ status: "complete", favor, contra, parciales }).eq("id", id));
+  const removeMatch = (id) => changed(client.from("matches").delete().eq("id", id));
+  const addAdjustment = (a) =>
+    ask(
+      client.rpc("add_adjustment", {
+        p_player: a.player,
+        p_skill: a.key,
+        p_value: a.value,
+        p_fecha: a.fecha,
+        p_motivo: a.motivo,
+      }),
+    );
+  const removeAdjustment = (id) => changed(client.from("adjustments").delete().eq("id", id));
+
+  // squad and adjustments are optional: without them, the current ones stay.
+  async function restore({ squad, matches: list, adjustments }) {
+    const known = {};
+    adjustments?.forEach((a) => (known[a.player] = names[a.player] ?? a.player));
+    list.forEach((m) => Object.keys(m.jugadores).forEach((id) => (known[id] = m.nombres?.[id] ?? names[id] ?? id)));
+    const backup = {
+      names: known,
+      squad: squad ? (await storePhotos(squad)).map(clean) : null,
+      adjustments: adjustments ?? null,
+      matches: list.map((m) => ({
+        match: matchRow(m),
+        actions: root.Events.actionsOf(m),
+        timeline: root.Events.timelineOf(m),
+        note: m.notas ?? "",
+      })),
+    };
+    await ask(client.rpc("restore_backup", { p_backup: backup }));
+  }
+
+  // ---- Live match. The ids are made here, so sending the same event twice is harmless.
+  const addEvents = (matchId, events) =>
+    ask(
+      client.from("match_events").upsert(
+        events.map((e) => ({ ...e, match_id: matchId })),
+        { onConflict: "id", ignoreDuplicates: true },
+      ),
+    );
+  const voidEvents = (ids) =>
+    changed(client.from("match_events").update({ voided_at: new Date().toISOString() }).in("id", ids));
+  const saveNote = (matchId, texto) =>
+    ask(client.from("match_notes").upsert({ match_id: matchId, texto, updated_at: new Date().toISOString() }));
+
+  root.Cloud = {
+    signIn,
+    signOut,
+    onSignOut,
+    account,
+    load,
+    matches,
+    savePlayer,
+    savePhoto,
+    saveSquad,
+    saveMatch,
+    finishMatch,
+    removeMatch,
+    addAdjustment,
+    removeAdjustment,
+    restore,
+    addEvents,
+    voidEvents,
+    saveNote,
+  };
+})(window);

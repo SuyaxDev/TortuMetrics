@@ -61,8 +61,8 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 
 ## Estado y destino
 
-- **Hoy:** web estática con los datos en `localStorage`, directo para un anotador y tarjeta MVP. El acceso `admin`/`admin` no es seguridad real.
-- **Acordado, aún sin construir:** Supabase con cuentas, apuntes privados, notas que evolucionan desde una base y anotación entre varias personas.
+- **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo para un anotador y tarjeta MVP.
+- **Acordado, aún sin construir:** apuntes privados, directo entre varias personas, partidos incompletos y publicación en Vercel.
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
@@ -74,19 +74,26 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 | Archivo             | Global        | Responsabilidad                                                                                      |
 | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `js/grades.js`      | `Grades`      | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras                              |
-| `js/data.js`        | `Data`        | Leer, validar, exportar y guardar jugadores. No toca la interfaz                                     |
+| `js/data.js`        | `Data`        | Leer, validar y exportar jugadores. No toca la interfaz                                              |
 | `js/radar.js`       | `Radar`       | Gráfico SVG de 6 ejes                                                                                |
 | `js/importar.js`    | `Importer`    | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección                           |
 | `js/notas.js`       | `Ratings`     | Fórmula de notas: efectos por acción, valoración de partido, nota y pesos por posición               |
-| `js/adjustments.js` | `Adjustments` | Ajustes manuales por entrenamiento                                                                   |
-| `js/login.js`       | `Auth`        | Acceso provisional de edición, hasta T5                                                              |
+| `js/config.js`      | `CONFIG`      | URL y clave pública de Supabase                                                                      |
+| `js/events.js`      | `Events`      | Convertir acciones guardadas en un partido, y al revés                                               |
+| `js/cloud.js`       | `Cloud`       | Única puerta a Supabase: sesión, lectura y guardado                                                  |
+| `js/adjustments.js` | `Adjustments` | Ajustes manuales cargados                                                                            |
+| `js/login.js`       | `Auth`        | Pantalla de acceso y rol de la cuenta                                                                |
 | `js/vistas.js`      | `Views`       | Portada, MVP de la semana, ficha y temporadas                                                        |
 | `js/directo.js`     | `Live`        | Anotación en directo y vista de solo lectura de un partido                                           |
 | `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP para stories, dibujada en un canvas                                                   |
-| `js/equipo.js`      | `Team`        | Guardar partidos, formulario manual y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
-| `app.js`            | ninguno       | Arranque, lista y ficha de jugadores                                                                 |
+| `js/equipo.js`      | `Team`        | Partidos, copias, envío del directo y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
+| `app.js`            | ninguno       | Arranque, recarga de datos, lista y ficha de jugadores                                               |
 
-`data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. El segundo permite abrir `index.html` con doble clic. PapaParse y SheetJS se cargan desde CDN con versión fija, así que hace falta internet.
+**Cómo se guarda:** todo pasa por `Cloud`. Tras guardar, `reload()` (`app.js`) vuelve a leer la base de datos y repinta. El directo es la excepción: cambia la pantalla al momento y envía las acciones en orden (`send()` en `js/equipo.js`); sin conexión, reintenta hasta lograrlo.
+
+`data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. La web solo usa sus fundamentos (`stats`); los jugadores ficticios son para las pruebas. PapaParse, SheetJS y el cliente de Supabase se cargan desde CDN con versión fija, así que hace falta internet. Si actualizas el de Supabase, cambia también su `integrity`.
+
+**Pruebas:** `tests/support/` sustituye a Supabase por un PostgreSQL local con las migraciones reales, así que se prueban los permisos de verdad sin tocar el proyecto. Si `cloud.js` empieza a usar otro tipo de consulta, amplía `tests/support/supabase.mjs`. **`npm start`, en cambio, usa la base de datos real:** no hagas pruebas ahí.
 
 ## Métricas y puntuación
 
@@ -120,7 +127,8 @@ Hay archivos de usuarios con estos formatos. Si un cambio los afecta, añade una
 6. **Partidos `v: 2`:** guardaban el nombre del jugador en lugar de su ID. `upgrade()` los convierte.
 7. **ID de jugador:** no cambia nunca, ni al renombrar. Lo asigna `assignIds()` en `js/data.js` a partir del primer nombre.
 8. **Copias:** las antiguas son una lista de partidos; las actuales, un objeto con `v`, `players`, `matches` y `adjustments`. Hay que aceptar ambas.
-9. **Claves de `localStorage`:** `radar-equipo:v1` (jugadores), `radar-equipo:partidos:v1` (partidos) y `radar-equipo:ajustes:v1` (ajustes).
+9. **Claves de `localStorage`:** `radar-equipo:v1`, `radar-equipo:partidos:v1` y `radar-equipo:ajustes:v1` son de la versión sin cuentas. Ya no se escriben; `Data.legacy` las lee para subirlas a la base de datos.
+10. **Migraciones SQL:** la web y la base de datos se actualizan por separado. Una migración nueva debe funcionar también con la web ya publicada.
 
 Formato de un partido. `nombres` conserva el nombre de quien ya no está en la plantilla. Los anotados en directo añaden `live`, `sets`, `score`, `rotation`, `serving`, `rallies` y `notas`; los demás no los tienen, así que no des por hecho que existen:
 
@@ -148,10 +156,10 @@ Los jugadores serán personas reales.
 - **Sin cuenta** no se ve nada, tampoco el directo.
 - **Técnicos:** leen y editan todo. **Jugadores:** leen los datos de todo el equipo y no editan.
 - **Apuntes y notas tácticas de los partidos:** solo los ve el cuerpo técnico. Van en tablas propias y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
-- El acceso `admin`/`admin` no protege nada. No metas datos reales en una versión publicada hasta terminar T5.
+- `Auth.isAdmin()` solo decide qué botones se ven. Quien protege los datos es la base de datos.
 - Las capturas de referencia contienen nombres reales y pertenecen a otra aplicación. No las subas ni copies su marca.
 - El motivo de los ajustes por entrenamiento también es privado; los jugadores solo ven su efecto en la nota.
-- El campo `nota` actual pasará a ser un apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
+- La columna `nota` del CSV se guarda como apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
 - En el navegador solo puede ir la clave pública de Supabase, nunca la `service_role`.
 - Toda tabla nueva se crea con RLS activado y con una prueba como jugador, sin rol y sin sesión en `tests/db/`.
 - No edites una migración ya ejecutada: crea otra.
