@@ -62,7 +62,8 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 ## Estado y destino
 
 - **Hoy:** web estática con los datos en `localStorage`. Sin login ni servidor.
-- **Acordado, aún sin construir:** Supabase con login, apuntes privados, radar mixto y anotación en directo.
+- **Pendiente de integrar:** una versión más avanzada (`1.zip`, fuera del repositorio) con diseño oscuro, directo y tarjeta MVP. Ver T11.
+- **Acordado, aún sin construir:** Supabase con cuentas, apuntes privados, notas que evolucionan desde una base y anotación entre varias personas.
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
@@ -130,8 +131,11 @@ Los partidos identifican al jugador por su nombre, así que renombrarlo separa s
 Los jugadores serán personas reales.
 
 - **El repositorio de GitHub es público. Nunca subas** nombres, fotos, notas ni copias reales. `data/` solo lleva datos ficticios.
+- **Sin cuenta** no se ve nada, tampoco el directo.
 - **Técnicos:** leen y editan todo. **Jugadores:** leen los datos de todo el equipo y no editan.
-- **Apuntes:** solo los ve el cuerpo técnico. Van en su propia tabla y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
+- **Apuntes y notas tácticas de los partidos:** solo los ve el cuerpo técnico. Van en tablas propias y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
+- No subas `data/publicado.js` con datos reales ni uses el acceso `admin`/`admin` como protección: ambos vienen en `1.zip` y desaparecen con T5.
+- Las capturas de referencia contienen nombres reales y pertenecen a otra aplicación. No las subas ni copies su marca.
 - El campo `nota` actual pasará a ser un apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
 - En el navegador solo puede ir la clave pública de Supabase, nunca la `service_role`.
 - Toda tabla nueva se crea con RLS activado y con una prueba como jugador y otra sin sesión.
