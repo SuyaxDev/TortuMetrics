@@ -48,12 +48,12 @@ Hazlo una vez en cada equipo nuevo. Si eres Claude, comprueba primero qué está
 
 Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` y `npx.cmd`.
 
-| Comando | Para qué |
-|---|---|
-| `npm start` | Abrir la web en http://localhost:8000 |
-| `npm run lint` | Buscar fallos de JavaScript |
-| `npm test` | Probar la web en Chromium, tamaño escritorio y móvil |
-| `npm run format -- archivo.js` | Dar formato a los archivos indicados |
+| Comando                        | Para qué                                             |
+| ------------------------------ | ---------------------------------------------------- |
+| `npm start`                    | Abrir la web en http://localhost:8000                |
+| `npm run lint`                 | Buscar fallos de JavaScript                          |
+| `npm test`                     | Probar la web en Chromium, tamaño escritorio y móvil |
+| `npm run format -- archivo.js` | Dar formato a los archivos indicados                 |
 
 Estas herramientas son solo de desarrollo: la web publicada sigue sin build. No uses `python -m http.server` para las pruebas, porque rechaza conexiones cuando se cargan varias páginas a la vez.
 
@@ -71,14 +71,14 @@ No des por hecho que algo acordado ya existe: compruébalo en el código y en el
 
 HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es una función autoejecutada que publica un objeto en `window`. El orden de los `<script>` en `index.html` importa.
 
-| Archivo | Global | Responsabilidad |
-|---|---|---|
-| `js/grades.js` | `Grades` | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras |
-| `js/data.js` | `Data` | Leer, validar, exportar y guardar jugadores. No toca la interfaz |
-| `js/radar.js` | `Radar` | Gráfico SVG de 6 ejes |
-| `js/importar.js` | `Importer` | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección |
-| `js/equipo.js` | `Team` | Partidos, resumen del equipo y navegación por `#equipo`, `#jugadores`, `#partidos` |
-| `app.js` | ninguno | Arranque, lista y ficha de jugadores |
+| Archivo          | Global     | Responsabilidad                                                                    |
+| ---------------- | ---------- | ---------------------------------------------------------------------------------- |
+| `js/grades.js`   | `Grades`   | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras            |
+| `js/data.js`     | `Data`     | Leer, validar, exportar y guardar jugadores. No toca la interfaz                   |
+| `js/radar.js`    | `Radar`    | Gráfico SVG de 6 ejes                                                              |
+| `js/importar.js` | `Importer` | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección         |
+| `js/equipo.js`   | `Team`     | Partidos, resumen del equipo y navegación por `#equipo`, `#jugadores`, `#partidos` |
+| `app.js`         | ninguno    | Arranque, lista y ficha de jugadores                                               |
 
 `data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. El segundo permite abrir `index.html` con doble clic. PapaParse y SheetJS se cargan desde CDN con versión fija, así que hace falta internet.
 
@@ -86,14 +86,14 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 
 Son siempre 6 fundamentos. La fuente de verdad es `ACTIONS` en `js/importar.js`:
 
-| Clave | Acciones, en el orden en que se guardan |
-|---|---|
-| `saque` | Ace +1, Dentro 0, Fuera −1 |
-| `recepcion` | Doble positiva +2, Positiva +1, Negativa −1, Fuera o ace −2 |
-| `bloqueo` | Punto directo +2, Toque +1, Blockout −1 |
-| `defensa` | Con continuación +1, Sin continuación 0, Error −1 |
+| Clave        | Acciones, en el orden en que se guardan                      |
+| ------------ | ------------------------------------------------------------ |
+| `saque`      | Ace +1, Dentro 0, Fuera −1                                   |
+| `recepcion`  | Doble positiva +2, Positiva +1, Negativa −1, Fuera o ace −2  |
+| `bloqueo`    | Punto directo +2, Toque +1, Blockout −1                      |
+| `defensa`    | Con continuación +1, Sin continuación 0, Error −1            |
 | `colocacion` | Punto o atacante solo +1, Bien 0, Error o no puede atacar −1 |
-| `ataque` | Punto +1, Continuidad 0, Error −1 |
+| `ataque`     | Punto +1, Continuidad 0, Error −1                            |
 
 Se guardan **recuentos**, nunca puntos: los puntos se calculan al mostrar.
 
@@ -111,8 +111,16 @@ Hay archivos de usuarios con estos formatos. Si un cambio los afecta, añade una
 Formato actual de un partido, igual en la copia JSON (que es una lista de partidos):
 
 ```json
-{ "v": 2, "id": "1766700000000", "fecha": "2026-12-20", "rival": "Rival", "lugar": "Local",
-  "favor": 3, "contra": 1, "jugadores": { "Álex Moreno": { "saque": [2, 5, 1] } } }
+{
+  "v": 2,
+  "id": "1766700000000",
+  "fecha": "2026-12-20",
+  "rival": "Rival",
+  "lugar": "Local",
+  "favor": 3,
+  "contra": 1,
+  "jugadores": { "Álex Moreno": { "saque": [2, 5, 1] } }
+}
 ```
 
 Los partidos identifican al jugador por su nombre, así que renombrarlo separa su historial. Se resolverá con un ID fijo (tarea T3).
@@ -157,9 +165,9 @@ Los jugadores serán personas reales.
 - `npm run lint` y `npm test` pasan. Si añades una función, añade su prueba en `tests/`.
 - La web se ve bien en tamaño móvil y escritorio.
 - Importar, corregir, guardar, editar y borrar un partido sigue funcionando.
-- `partido-prueba-con-errores.xlsx` detecta sus 6 errores y permite corregirlos (el archivo falta, ver tarea T2).
+- `tests/fixtures/partido-prueba-con-errores.xlsx` detecta sus 7 errores y permite corregirlos.
 - Las copias y los CSV antiguos se siguen importando.
 
 Pasa Lighthouse (en las herramientas de desarrollo de Chrome) antes de cada versión.
 
-El código anterior a Prettier aún no está formateado. No lo formatees dentro de otra tarea: llenaría el PR de cambios ajenos.
+Formatea con Prettier los archivos que cambies.

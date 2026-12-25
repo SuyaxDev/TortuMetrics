@@ -194,6 +194,9 @@
       b.type = "button";
       b.setAttribute("aria-pressed", s.key === active);
       b.onclick = () => {
+        // Hidden tabs are not in the form, so invalid counts must be caught before leaving.
+        const invalid = $("sheet").querySelector(":invalid");
+        if (invalid) return invalid.reportValidity();
         active = s.key;
         renderSheet();
       };
