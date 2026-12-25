@@ -32,21 +32,21 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 
 ### Primera versión
 
-| ID  | Tarea                                                                                                                         | Depende de | Estado                                                                               |
-| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                                  | —          | En curso: falta confirmar la protección de `main`                                    |
-| T2  | Pruebas de la app inicial y corrección de lo que falle                                                                        | T1         | Hecha                                                                                |
-| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                                      | T2         | Hecha                                                                                |
-| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                                       | T11        | Hecha                                                                                |
-| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                               | T1         | En curso: SQL probado en local; falta ejecutarlo en el proyecto y cerrar el registro |
-| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                           | T3, T4     | Pendiente                                                                            |
-| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                                   |
-| T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                               |
-| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Pendiente                                                                            |
-| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                                                            |
-| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                            |
-| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T13   | Pendiente                                                                            |
-| T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | Pendiente                                                                            |
+| ID  | Tarea                                                                                                                         | Depende de | Estado                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------- |
+| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                                  | —          | En curso: falta confirmar la protección de `main`     |
+| T2  | Pruebas de la app inicial y corrección de lo que falle                                                                        | T1         | Hecha                                                 |
+| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                                      | T2         | Hecha                                                 |
+| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                                       | T11        | Hecha                                                 |
+| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                               | T1         | Hecha; los roles se probarán con cuentas reales en T5 |
+| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                           | T3, T4     | Pendiente                                             |
+| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                    |
+| T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                |
+| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Pendiente                                             |
+| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                             |
+| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                             |
+| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T13   | Pendiente                                             |
+| T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | Pendiente                                             |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -86,6 +86,8 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Creadas las tablas en el proyecto de Supabase y cerrado el registro. Comprobado que un visitante no puede leer nada (T4).
+- Escrito `docs/esquema.md`, con el esquema y la justificación de cada decisión.
 - Escritas las tablas y permisos de Supabase, probados por rol en un PostgreSQL local (T4), y la guía `docs/supabase.md`.
 - ID fijo por jugador (T3): los partidos anteriores se convierten solos y la app avisa si alguien con partidos ya no está en la plantilla.
 - Nueva fórmula de notas (T6): base por fundamento, efecto de los partidos y ajustes por entrenamiento, con el desglose en la ficha. El MVP de la semana sale solo de la valoración de los partidos.
