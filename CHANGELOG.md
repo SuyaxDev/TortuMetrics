@@ -31,8 +31,8 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`.
 
 | ID | Tarea | Depende de | Estado |
 |---|---|---|---|
-| T1 | Repositorio: Git, `.gitignore`, GitHub, protección de `main` | — | En curso: repositorio local creado, falta GitHub |
-| T2 | Pruebas: Node, Playwright, ESLint, Prettier, archivo de prueba con errores y corrección de lo que falle en la app actual | T1 | Pendiente |
+| T1 | Repositorio: Git, `.gitignore`, GitHub, protección de `main` | — | En curso: falta subir a GitHub y proteger `main` |
+| T2 | Pruebas: herramientas, formato inicial del código, archivo de prueba con errores y corrección de lo que falle en la app actual | T1 | En curso: herramientas instaladas y prueba básica |
 | T3 | ID fijo por jugador, con migración de los partidos guardados por nombre | T2 | Pendiente |
 | T4 | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso | T1 | Pendiente |
 | T5 | Login y paso de `localStorage` a Supabase, con importación de los datos existentes y fotos en almacenamiento privado | T3, T4 | Pendiente |
@@ -52,7 +52,7 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`.
 
 ### Limitaciones conocidas
 
-- La app no se ha probado de extremo a extremo en un navegador.
+- En navegador solo se ha probado que cargan los tres apartados. Falta probar el Excel, las copias y la edición de partidos (T2).
 - `partido-prueba-con-errores.xlsx` no llegó con el traspaso. Hay que recuperarlo o recrearlo.
 - Renombrar a un jugador separa su historial de partidos (T3).
 - «Descargar copia» incluye los partidos, pero no los jugadores.
@@ -68,6 +68,9 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`.
 - Hecha la entrevista inicial y fijados los objetivos.
 - Creados `CLAUDE.md` y `CHANGELOG.md`.
 - Creado el repositorio Git local, con `.gitignore` para credenciales, fotos y copias de partidos (T1).
+- Instalados y configurados Playwright, ESLint y Prettier, con una prueba básica de los tres apartados en escritorio y móvil (T2).
+- Añadida la puesta en marcha al principio de `CLAUDE.md`.
+- El servidor de desarrollo pasa a ser `http-server`: el de Python rechazaba conexiones con varias páginas a la vez y las pruebas fallaban al azar.
 
 ### Sesión anterior, con otro agente
 

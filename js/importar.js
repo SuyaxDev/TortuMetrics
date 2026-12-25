@@ -42,7 +42,7 @@
   }
 
   // Lista lo que no cuadra y, si todo cuadra, los recuentos listos para el partido.
-  function check(draft, players, stats) {
+  function check(draft, players) {
     const problems = [], result = {};
     const cols = id => draft.headers.filter(h => draft.map[h] === id);
     const general = [];
@@ -80,7 +80,7 @@
   }
 
   function review(box, draft, players, stats, done) {
-    const { general, problems, result } = check(draft, players, stats);
+    const { general, problems, result } = check(draft, players);
     const close = () => box.replaceChildren();
     if (!general.length && !problems.length) { close(); return done(result); }
     const title = make("h3", "Revisa estas diferencias antes de cargar el Excel");
