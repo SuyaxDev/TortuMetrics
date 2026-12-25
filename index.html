@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Radar del equipo</title>
     <link rel="stylesheet" href="styles.css" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800&display=swap"
+    />
   </head>
   <body>
     <header class="topbar">
@@ -14,7 +18,8 @@
         <a href="#jugadores">Jugadores</a>
         <a href="#partidos">Partidos</a>
       </nav>
-      <div class="actions" hidden>
+      <button id="login-open" class="btn" type="button">Entrar</button>
+      <div class="actions admin-only" hidden>
         <label class="btn primary"
           >Importar CSV / Excel
           <input id="file" type="file" accept=".csv,.xlsx,.xls" />
@@ -29,42 +34,63 @@
     <main id="v-equipo" class="page" hidden></main>
 
     <main id="v-partidos" class="page" hidden>
-      <section class="panel">
-        <h2 id="form-title">Nuevo partido</h2>
-        <div class="row">
-          <label class="plain"
-            >Importar partido desde Excel <input id="excel" type="file" accept=".xlsx,.xls,.csv"
-          /></label>
-          <button type="button" id="template" class="plain">Descargar plantilla de partido</button>
+      <div id="viewer" class="column"></div>
+      <form id="start" class="panel admin-only">
+        <h2>Nuevo partido en directo</h2>
+        <div class="fields">
+          <label>Fecha <input name="fecha" type="date" required /></label>
+          <label>Rival <input name="rival" required /></label>
+          <label
+            >Lugar
+            <select name="lugar">
+              <option>Local</option>
+              <option>Visitante</option>
+            </select></label
+          >
         </div>
-        <div id="import"></div>
-        <form id="match">
-          <div class="fields">
-            <label>Fecha <input name="fecha" type="date" required /></label>
-            <label>Rival <input name="rival" required /></label>
-            <label
-              >Lugar
-              <select name="lugar">
-                <option>Local</option>
-                <option>Visitante</option>
-              </select></label
-            >
-            <label>Sets nuestros <input name="favor" type="number" min="0" max="5" required /></label>
-            <label>Sets rival <input name="contra" type="number" min="0" max="5" required /></label>
-          </div>
-          <p class="hint">Elige un fundamento y anota cuántas veces ha hecho cada jugador cada acción.</p>
-          <div id="tabs" class="row"></div>
-          <div class="scroll"><table id="sheet"></table></div>
+        <button class="solid">Empezar partido</button>
+      </form>
+      <div id="live" class="column admin-only" hidden></div>
+      <details id="manual" class="admin-only">
+        <summary>Anotar un partido ya jugado o importar Excel</summary>
+        <section class="panel">
+          <h2 id="form-title">Nuevo partido</h2>
           <div class="row">
-            <button class="solid">Guardar partido</button>
-            <button type="button" id="cancel" class="plain">Limpiar</button>
+            <label class="plain"
+              >Importar partido desde Excel <input id="excel" type="file" accept=".xlsx,.xls,.csv"
+            /></label>
+            <button type="button" id="template" class="plain">Descargar plantilla de partido</button>
           </div>
-        </form>
-      </section>
+          <div id="import"></div>
+          <form id="match">
+            <div class="fields">
+              <label>Fecha <input name="fecha" type="date" required /></label>
+              <label>Rival <input name="rival" required /></label>
+              <label
+                >Lugar
+                <select name="lugar">
+                  <option>Local</option>
+                  <option>Visitante</option>
+                </select></label
+              >
+              <label>Sets nuestros <input name="favor" type="number" min="0" max="5" required /></label>
+              <label>Sets rival <input name="contra" type="number" min="0" max="5" required /></label>
+              <label>Parciales <input name="parciales" placeholder="25-20 22-25 25-18" /></label>
+            </div>
+            <p class="hint">Elige un fundamento y anota cuántas veces ha hecho cada jugador cada acción.</p>
+            <div id="tabs" class="row"></div>
+            <div class="scroll"><table id="sheet"></table></div>
+            <div class="row">
+              <button class="solid">Guardar partido</button>
+              <button type="button" id="cancel" class="plain">Limpiar</button>
+            </div>
+          </form>
+        </section>
+      </details>
       <section class="panel">
         <h2>Partidos grabados</h2>
         <div id="matches"></div>
-        <div class="row">
+        <div class="row admin-only">
           <button type="button" id="backup" class="plain">Descargar copia</button>
           <label class="plain">Recuperar copia <input id="restore" type="file" accept=".json" /></label>
         </div>
@@ -79,25 +105,20 @@
         <p id="empty" hidden>Ningún jugador coincide.</p>
       </aside>
 
-      <main class="detail">
-        <section class="heading">
-          <div>
-            <p id="meta" class="meta"></p>
-            <h2 id="name"></h2>
-            <p id="note" class="note"></p>
-          </div>
-          <div class="overall">
-            <span>Media</span>
-            <strong id="avg-grade"></strong>
-            <small id="avg-value"></small>
-          </div>
-        </section>
-        <section class="board">
-          <div id="radar" class="radar"></div>
-          <div id="photo" class="photo"></div>
-        </section>
-      </main>
+      <main id="detail" class="detail"></main>
     </div>
+
+    <dialog id="login">
+      <form id="login-form">
+        <h2>Entrar para editar</h2>
+        <label>Usuario <input name="usuario" autocomplete="username" required /></label>
+        <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required /></label>
+        <p id="login-error" role="alert" hidden>Usuario o contraseña incorrectos.</p>
+        <div class="row">
+          <button class="solid">Entrar</button><button type="button" id="login-cancel" class="plain">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -106,6 +127,11 @@
     <script src="js/data.js"></script>
     <script src="js/radar.js"></script>
     <script src="js/importar.js"></script>
+    <script src="js/notas.js"></script>
+    <script src="js/login.js"></script>
+    <script src="js/vistas.js"></script>
+    <script src="js/tarjeta.js"></script>
+    <script src="js/directo.js"></script>
     <script src="js/equipo.js"></script>
     <script src="app.js"></script>
   </body>

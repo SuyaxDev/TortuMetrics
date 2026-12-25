@@ -32,6 +32,7 @@
       ["Punto", 1],
       ["Continuidad", 0],
       ["Error", -1],
+      ["Bloqueado", -1],
     ],
   };
   const slug = (s) => root.Data.norm(s).replace(/[^a-z0-9]/g, "");

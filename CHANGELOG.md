@@ -32,26 +32,26 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 
 ### Primera versión
 
-| ID  | Tarea                                                                                                                                                | Depende de    | Estado                                            |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------- |
-| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                                                         | —             | En curso: falta confirmar la protección de `main` |
-| T2  | Pruebas de la app inicial y corrección de lo que falle                                                                                               | T1            | Hecha                                             |
-| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP. Conservar las pruebas y arreglar los fallos listados abajo | T2            | Pendiente                                         |
-| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                                                              | T11           | Pendiente                                         |
-| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                                                      | T1            | Pendiente                                         |
-| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                                                  | T3, T4        | Pendiente                                         |
-| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                                              | T3            | Pendiente                                         |
-| T7  | Parciales por set                                                                                                                                    | —             | Incluida en T11                                   |
-| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                                         | T5            | Pendiente                                         |
-| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                                                      | T5            | Pendiente                                         |
-| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                                             | T9            | Pendiente                                         |
-| T10 | Vercel: vistas previas con datos ficticios al terminar T11; publicación, Lighthouse y prueba con cada rol al final                                   | T11, T5 a T12 | Pendiente                                         |
+| ID  | Tarea                                                                                                              | Depende de    | Estado                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ------------- | ------------------------------------------------- |
+| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                       | —             | En curso: falta confirmar la protección de `main` |
+| T2  | Pruebas de la app inicial y corrección de lo que falle                                                             | T1            | Hecha                                             |
+| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                           | T2            | Hecha                                             |
+| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                            | T11           | Pendiente                                         |
+| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                    | T1            | Pendiente                                         |
+| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                | T3, T4        | Pendiente                                         |
+| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                            | T3            | Pendiente                                         |
+| T7  | Parciales por set                                                                                                  | —             | Hecha, incluida en T11                            |
+| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                       | T5            | Pendiente                                         |
+| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                    | T5            | Pendiente                                         |
+| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                           | T9            | Pendiente                                         |
+| T10 | Vercel: vistas previas con datos ficticios al terminar T11; publicación, Lighthouse y prueba con cada rol al final | T11, T5 a T12 | Pendiente                                         |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
 ### Diseño previsto para anotar entre varios (T4, T9, T12)
 
-Cada acción y cada punto se guarda como un registro propio, con ID único, autor, hora y set. Los totales se calculan sumando registros. Así, dos personas no se pisan, lo anotado sin conexión se envía después y corregir consiste en anular o añadir registros. No se debe guardar el partido entero en cada cambio, como hace `1.zip`: el último en guardar borraría lo de los demás.
+Cada acción y cada punto se guarda como un registro propio, con ID único, autor, hora y set. Los totales se calculan sumando registros. Así, dos personas no se pisan, lo anotado sin conexión se envía después y corregir consiste en anular o añadir registros. No se debe guardar el partido entero en cada cambio, como hace ahora `js/directo.js`: el último en guardar borraría lo de los demás.
 
 ### Por decidir
 
@@ -67,28 +67,17 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
   - **Valoración del partido:** empieza en 5,25 y va de 0 a 10. El MVP de la semana es quien tenga la media más alta, con un mínimo de 5 acciones.
   - **Nota del jugador:** los mismos valores se suman a la nota base de cada fundamento, de 0 a 100. Ejemplo: base 70 en ataque, con 8 puntos y 3 errores, pasa a 71,5.
 
-- **Pesos por posición (T6).** `1.zip` los trae en `js/notas.js`, sin pesos para «Universal», que promedia todo por igual. Falta que el cuerpo técnico los revise.
+- **Pesos por posición (T6).** Están en `js/notas.js`, sin pesos para «Universal», que promedia todo por igual. Falta que el cuerpo técnico los revise.
 - **Altas de usuarios (T5).** Propuesta: solo por invitación del cuerpo técnico, sin registro abierto.
 - **Planes de Vercel y Supabase (T4, T10).** Comprobar los límites de los planes gratuitos: varios colaboradores, conexiones en tiempo real y pausas por inactividad.
 
-### Fallos de `1.zip` que hay que resolver al integrarlo
+### Limitaciones de la versión actual
 
-Comprobados en navegador el 26/12/2026:
-
-- «Publicar datos» incluye las notas tácticas y los comentarios sobre jugadores, aunque la pantalla los oculte. No se debe usar con datos reales.
-- «Deshacer» borra también las notas del partido escritas después de la última acción.
-- «Deshacer» deja de estar disponible al recargar la página.
-- Se pueden seguir sumando sets con el partido ya ganado (llega a 4-0).
-- Vuelve a guardar números no válidos al cambiar de fundamento, porque parte de una versión sin ese arreglo.
-- Un solo ace da una nota de 100. Se resuelve con la nueva fórmula (T6).
-
-Detectados al leer el código:
-
-- El CSV de jugadores ya no lee las seis notas. Hay que recuperarlas: son la nota base.
-- La lista de jugadores y la media del equipo usan todos los partidos, mientras que la ficha usa solo la temporada elegida.
-
-### Limitaciones de la versión actual del repositorio
-
+- El acceso `admin`/`admin` es solo una barrera visual: cualquiera puede leerlo en el código (T5).
+- El directo se actualiza solo entre pestañas del mismo navegador y admite un único anotador (T5, T9).
+- «Deshacer» deja de estar disponible al recargar la página (T9).
+- Un solo ace da una nota de 100, y las notas base del CSV se guardan pero todavía no influyen (T6).
+- El comentario `nota` ya no se ve en la ficha, pero sigue en los datos (T8).
 - Renombrar a un jugador separa su historial de partidos (T3).
 - «Descargar copia» incluye los partidos, pero no los jugadores.
 - La importación de jugadores avisa si no son exactamente 18 (`EXPECTED_PLAYERS` en `js/data.js`).
@@ -98,7 +87,15 @@ Detectados al leer el código:
 
 ### 26/12/2026: revisión del alcance
 
-- Comparado `1.zip` con el repositorio y probado en navegador, sin integrarlo todavía.
+- Integrado `1.zip` (T11, T7), con 15 pruebas que se ejecutan en escritorio y móvil.
+- Corregidos fallos que traía esa versión:
+  - «Ver» dejaba la pantalla vacía en los partidos anotados a mano o desde Excel.
+  - «Deshacer» borraba las notas del partido.
+  - Se podían sumar sets con el partido ya ganado.
+  - El CSV había dejado de leer las notas base. Ahora son opcionales, pero deben venir las seis columnas o ninguna.
+  - La lista de jugadores y la media del equipo mezclaban temporadas.
+  - Al editar a mano los parciales de un partido en directo, la vista seguía mostrando los antiguos.
+- Retirado «Publicar datos»: el archivo exponía notas tácticas y comentarios. Lo sustituyen las cuentas (T5).
 - Revisados los objetivos: nota base que evoluciona, ajustes por entrenamiento, varios anotadores y partidos en diferido.
 
 ### 25/12/2026: traspaso y documentación

@@ -42,7 +42,9 @@
     };
     const column = (key, label) => headers.get(norm(key)) ?? headers.get(norm(label)) ?? headers.get(OLD[key]);
     const statCols = stats.map((s) => column(s.key, s.label));
-    const missing = stats.filter((s, i) => statCols[i] === undefined).map((s) => s.key);
+    // Base grades are optional, but a file with only some of the six columns is a mistake.
+    const absent = stats.filter((s, i) => statCols[i] === undefined).map((s) => s.key);
+    const missing = absent.length < stats.length ? absent : [];
     if (!headers.has("nombre")) missing.unshift("nombre");
     if (missing.length) return { errors: [`Faltan columnas obligatorias: ${missing.join(", ")}.`], warnings, players };
 
@@ -58,6 +60,7 @@
       if (!p.nombre) errors.push(`${where}: falta el nombre.`);
       stats.forEach((s, n) => {
         const raw = text(row[statCols[n]]);
+        if (raw === "") return;
         if (!/^\d{1,3}$/.test(raw) || Number(raw) > 100) {
           errors.push(
             `${where} (${p.nombre || "sin nombre"}): "${s.key}" debe ser un entero de 0 a 100; hay "${raw}".`,
