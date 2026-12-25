@@ -11,6 +11,7 @@
   let getPlayers,
     stats,
     notify,
+    changed,
     matches = [],
     editing = null,
     locked = false;
@@ -32,6 +33,7 @@
     );
 
   function save(next) {
+    if (!root.Auth.isAdmin()) return false;
     // Si lo guardado no se pudo leer, no se sobrescribe.
     if (locked) {
       notify("error", "Los partidos guardados no se pueden leer; no se ha cambiado nada.");
@@ -91,48 +93,76 @@
               Object.fromEntries(
                 Object.entries(record).map(([key, [ok = 0, ko = 0]]) => [
                   key,
-                  A[key].map((_, i) => (i === 0 ? ok : i === A[key].length - 1 ? ko : 0)),
+                  A[key].map((_, i) => (i === 0 ? ok : i === (key === "ataque" ? 2 : A[key].length - 1) ? ko : 0)),
                 ]),
               ),
             ]),
           ),
         };
 
+  const done = () => matches.filter((m) => !m.live);
+
+  function renderLive() {
+    const match = matches.find((m) => m.live),
+      box = $("live");
+    $("start").hidden = !!match;
+    box.hidden = !match;
+    const banner = $("banner");
+    if (banner) banner.hidden = !match;
+    if (!match) return box.replaceChildren();
+    if (banner) banner.textContent = `Partido en juego: vs ${match.rival} · Ver en directo`;
+    root.Live.render(box, match, {
+      players: getPlayers(),
+      stats,
+      notify,
+      store: (next) => save(matches.map((m) => (m.id === next.id ? next : m))),
+      finish: (next) => {
+        if (save(matches.map((m) => (m.id === next.id ? next : m)))) {
+          renderLive();
+          update();
+        }
+      },
+      remove: () => {
+        if (confirm("¿Borrar el partido en juego?") && save(matches.filter((m) => m.id !== match.id))) {
+          renderLive();
+          update();
+        }
+      },
+    });
+  }
+
   function renderTeam() {
+    const banner =
+      $("banner") || Object.assign(make("a", "", "solid"), { id: "banner", hidden: !matches.some((m) => m.live) });
+    banner.textContent = `Partido en juego: vs ${matches.find((m) => m.live)?.rival} · Ver en directo`;
+    const current = matches.find((m) => m.live);
+    if (current) banner.href = `#ver-${current.id}`;
     const page = $("v-equipo"),
       players = getPlayers();
-    const wins = matches.filter((m) => m.favor > m.contra).length;
-    const sum = (k) => matches.reduce((a, m) => a + m[k], 0);
-    const figures = make("section", undefined, "panel figures");
-    [
-      ["Partidos", matches.length],
-      ["Ganados", wins],
-      ["Perdidos", matches.length - wins],
-      ["Sets", `${sum("favor")}–${sum("contra")}`],
-    ].forEach(([label, value]) => {
-      const d = make("div");
-      d.append(make("strong", value), make("span", label));
-      figures.append(d);
-    });
-
+    const view = root.Views.home(done(), players, stats),
+      all_ = view.list;
     const level = make("section", undefined, "panel"),
       radar = make("div", undefined, "radar");
-    const mean = { nombre: "el equipo" };
+    const mean = { nombre: "el equipo" },
+      rated = players.map((p) => root.Ratings.player(p.nombre, all_).scores);
     stats.forEach((s) => {
-      mean[s.key] = root.Grades.average(players.map((p) => p[s.key]));
+      const v = rated.map((r) => r[s.key]).filter((x) => x !== null);
+      mean[s.key] = v.length ? root.Grades.average(v) : null;
     });
-    level.append(make("h2", "Nivel medio de la plantilla"), radar);
+    level.append(
+      make("h2", "Nota media de la plantilla (1–100)"),
+      make("p", "Media de las notas de los jugadores con datos en cada fundamento.", "hint"),
+      radar,
+    );
     root.Radar.render(radar, stats, mean);
 
     const play = make("section", undefined, "panel");
     play.append(make("h2", "Rendimiento en partidos"));
-    if (!matches.length) {
-      const link = make("a", "Graba el primer partido");
-      link.href = "#partidos";
-      play.append(link);
+    if (!all_.length) {
+      play.append(make("p", "Todavía no hay partidos grabados."));
     } else {
-      const all = matches.flatMap((m) => Object.values(m.jugadores));
-      const names = [...new Set(matches.flatMap((m) => Object.keys(m.jugadores)))];
+      const all = all_.flatMap((m) => Object.values(m.jugadores));
+      const names = [...new Set(all_.flatMap((m) => Object.keys(m.jugadores)))];
       play.append(
         table(
           ["Fundamento", "Acciones", "Puntos", "Media por acción", "Detalle", "Mejor"],
@@ -144,7 +174,7 @@
                 name,
                 points(
                   total(
-                    matches.map((m) => m.jugadores[name] || {}),
+                    all_.map((m) => m.jugadores[name] || {}),
                     s.key,
                   ),
                   s.key,
@@ -167,7 +197,7 @@
           const values = stats.map((s) =>
             points(
               total(
-                matches.map((m) => m.jugadores[name] || {}),
+                all_.map((m) => m.jugadores[name] || {}),
                 s.key,
               ),
               s.key,
@@ -184,7 +214,11 @@
         ),
       );
     }
-    page.replaceChildren(figures, level, play);
+    const left = make("div", undefined, "column"),
+      grid = make("div", undefined, "home-grid");
+    left.append(level, play);
+    grid.append(left, view.mvp);
+    page.replaceChildren(view.head, banner, view.cards, grid, view.recent);
   }
 
   function renderSheet() {
@@ -243,8 +277,8 @@
     editing = match?.id ?? null;
     form.reset();
     if (match)
-      ["fecha", "rival", "lugar", "favor", "contra"].forEach((f) => {
-        form.elements[f].value = match[f];
+      ["fecha", "rival", "lugar", "favor", "contra", "parciales"].forEach((f) => {
+        form.elements[f].value = match[f] ?? "";
       });
     draft = structuredClone(match?.jugadores ?? {});
     $("import").replaceChildren();
@@ -258,21 +292,33 @@
       .sort((a, b) => b.fecha.localeCompare(a.fecha))
       .map((m) => {
         const actions = make("span", undefined, "row");
+        const see = Object.assign(make("a", "Ver", "solid"), { href: `#ver-${m.id}` });
         const change = make("button", "Editar", "plain"),
           remove = make("button", "Borrar", "plain");
+        if (m.live) change.textContent = "Continuar";
         change.onclick = () => {
+          if (m.live) return $("live").scrollIntoView();
           edit(m);
+          $("manual").open = true;
           $("form-title").scrollIntoView();
         };
         remove.onclick = () => {
           if (!confirm(`¿Borrar el partido contra ${m.rival}?`)) return;
           if (!save(matches.filter((x) => x.id !== m.id))) return;
           if (editing === m.id) edit();
-          renderMatches();
-          renderTeam();
+          renderLive();
+          update();
         };
-        actions.append(change, remove);
-        return [m.fecha.split("-").reverse().join("/"), m.rival, m.lugar, `${m.favor}–${m.contra}`, actions];
+        change.classList.add("admin-only");
+        remove.classList.add("admin-only");
+        actions.append(see, change, remove);
+        return [
+          m.fecha.split("-").reverse().join("/"),
+          m.rival,
+          m.lugar,
+          `${m.favor}–${m.contra}${m.live ? " (en juego)" : ""}`,
+          actions,
+        ];
       });
     $("matches").replaceChildren(
       rows.length
@@ -281,8 +327,27 @@
     );
   }
 
+  // Vista de solo lectura de un partido (#ver-<id>).
+  function renderViewer() {
+    if (!location.hash.startsWith("#ver-")) return;
+    const match = matches.find((m) => `#ver-${m.id}` === location.hash);
+    if (!match)
+      return $("viewer").replaceChildren(
+        make("p", "Este partido no está disponible."),
+        Object.assign(make("a", "Volver a partidos"), { href: "#partidos" }),
+      );
+    root.Live.render($("viewer"), match, { players: getPlayers(), stats, notify, readOnly: true });
+  }
+
   function show() {
-    const page = ["jugadores", "partidos"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "equipo";
+    const viewing = location.hash.startsWith("#ver-");
+    $("v-partidos").classList.toggle("viewing", viewing);
+    const page = viewing
+      ? "partidos"
+      : ["jugadores", "partidos"].includes(location.hash.slice(1))
+        ? location.hash.slice(1)
+        : "equipo";
+    renderViewer();
     ["equipo", "jugadores", "partidos"].forEach((p) => {
       $(`v-${p}`).hidden = p !== page;
     });
@@ -290,12 +355,20 @@
     document.querySelectorAll(".topbar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === `#${page}`));
   }
 
-  function init(players, statList, message) {
+  function update() {
+    renderMatches();
+    renderTeam();
+    changed();
+  }
+
+  function init(players, statList, message, onChange) {
+    changed = onChange;
     getPlayers = players;
     stats = statList;
     notify = message;
     try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
+      const local = localStorage.getItem(KEY);
+      const saved = JSON.parse(local || "[]");
       if (!valid(saved)) throw new Error();
       matches = saved.map(upgrade);
     } catch {
@@ -307,6 +380,7 @@
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const match = {
+        ...matches.find((m) => m.id === editing),
         ...f,
         v: 2,
         id: editing ?? String(Date.now()),
@@ -315,12 +389,13 @@
         contra: Number(f.contra),
         jugadores: readSheet(),
       };
+      // Set scores typed by hand replace the ones recorded live.
+      if (match.sets && match.parciales !== match.sets.map((s) => s.join("-")).join(" ")) delete match.sets;
       if (!match.rival || match.favor === match.contra)
         return notify("error", "Indica el rival y un resultado en sets sin empate.");
       if (!save([...matches.filter((m) => m.id !== match.id), match])) return;
       edit();
-      renderMatches();
-      renderTeam();
+      update();
       notify("ok", `Partido contra ${match.rival} guardado.`);
     };
     $("template").onclick = () =>
@@ -352,6 +427,16 @@
       }
     };
     $("cancel").onclick = () => edit();
+    $("start").onsubmit = (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      if (!f.rival.trim()) return;
+      if (save([...matches, root.Live.fresh({ ...f, rival: f.rival.trim() })])) {
+        e.target.reset();
+        renderLive();
+        update();
+      }
+    };
     $("backup").onclick = () => {
       const link = make("a");
       link.href = URL.createObjectURL(new Blob([JSON.stringify(matches, null, 2)], { type: "application/json" }));
@@ -369,17 +454,29 @@
         if (!confirm(`¿Sustituir los ${matches.length} partidos actuales por los ${data.length} de la copia?`)) return;
         if (save(data.map(upgrade))) {
           edit();
-          renderMatches();
-          renderTeam();
+          renderLive();
+          update();
         }
       } catch {
         notify("error", "El archivo no es una copia de partidos válida.");
       }
     };
     root.addEventListener("hashchange", show);
+    // Si se anota en otra pestaña de este navegador, se actualiza sola.
+    root.addEventListener("storage", (e) => {
+      if (e.key !== KEY) return;
+      try {
+        const next = JSON.parse(e.newValue || "[]");
+        if (!valid(next)) return;
+        matches = next.map(upgrade);
+        renderLive();
+        update();
+        renderViewer();
+      } catch {}
+    });
     edit();
-    renderMatches();
-    renderTeam();
+    renderLive();
+    update();
     show();
   }
 
@@ -387,8 +484,9 @@
   function refresh() {
     renderSheet();
     renderTeam();
+    renderLive();
     $("import").replaceChildren();
   }
 
-  root.Team = { init, refresh };
+  root.Team = { init, refresh, matches: done };
 })(window);

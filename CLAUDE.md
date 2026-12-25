@@ -61,8 +61,7 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 
 ## Estado y destino
 
-- **Hoy:** web estática con los datos en `localStorage`. Sin login ni servidor.
-- **Pendiente de integrar:** una versión más avanzada (`1.zip`, fuera del repositorio) con diseño oscuro, directo y tarjeta MVP. Ver T11.
+- **Hoy:** web estática con los datos en `localStorage`, directo para un anotador y tarjeta MVP. El acceso `admin`/`admin` no es seguridad real.
 - **Acordado, aún sin construir:** Supabase con cuentas, apuntes privados, notas que evolucionan desde una base y anotación entre varias personas.
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
@@ -72,14 +71,19 @@ No des por hecho que algo acordado ya existe: compruébalo en el código y en el
 
 HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es una función autoejecutada que publica un objeto en `window`. El orden de los `<script>` en `index.html` importa.
 
-| Archivo          | Global     | Responsabilidad                                                                    |
-| ---------------- | ---------- | ---------------------------------------------------------------------------------- |
-| `js/grades.js`   | `Grades`   | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras            |
-| `js/data.js`     | `Data`     | Leer, validar, exportar y guardar jugadores. No toca la interfaz                   |
-| `js/radar.js`    | `Radar`    | Gráfico SVG de 6 ejes                                                              |
-| `js/importar.js` | `Importer` | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección         |
-| `js/equipo.js`   | `Team`     | Partidos, resumen del equipo y navegación por `#equipo`, `#jugadores`, `#partidos` |
-| `app.js`         | ninguno    | Arranque, lista y ficha de jugadores                                               |
+| Archivo          | Global     | Responsabilidad                                                                                      |
+| ---------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `js/grades.js`   | `Grades`   | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras                              |
+| `js/data.js`     | `Data`     | Leer, validar, exportar y guardar jugadores. No toca la interfaz                                     |
+| `js/radar.js`    | `Radar`    | Gráfico SVG de 6 ejes                                                                                |
+| `js/importar.js` | `Importer` | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección                           |
+| `js/notas.js`    | `Ratings`  | Notas desde los partidos y pesos por posición                                                        |
+| `js/login.js`    | `Auth`     | Acceso provisional de edición, hasta T5                                                              |
+| `js/vistas.js`   | `Views`    | Portada, MVP de la semana, ficha y temporadas                                                        |
+| `js/directo.js`  | `Live`     | Anotación en directo y vista de solo lectura de un partido                                           |
+| `js/tarjeta.js`  | `MvpCard`  | Tarjeta de MVP para stories, dibujada en un canvas                                                   |
+| `js/equipo.js`   | `Team`     | Guardar partidos, formulario manual y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
+| `app.js`         | ninguno    | Arranque, lista y ficha de jugadores                                                                 |
 
 `data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. El segundo permite abrir `index.html` con doble clic. PapaParse y SheetJS se cargan desde CDN con versión fija, así que hace falta internet.
 
@@ -94,7 +98,7 @@ Son siempre 6 fundamentos. La fuente de verdad es `ACTIONS` en `js/importar.js`:
 | `bloqueo`    | Punto directo +2, Toque +1, Blockout −1                      |
 | `defensa`    | Con continuación +1, Sin continuación 0, Error −1            |
 | `colocacion` | Punto o atacante solo +1, Bien 0, Error o no puede atacar −1 |
-| `ataque`     | Punto +1, Continuidad 0, Error −1                            |
+| `ataque`     | Punto +1, Continuidad 0, Error −1, Bloqueado −1              |
 
 Se guardan **recuentos**, nunca puntos: los puntos se calculan al mostrar.
 
@@ -103,13 +107,13 @@ Se guardan **recuentos**, nunca puntos: los puntos se calculan al mostrar.
 Hay archivos de usuarios con estos formatos. Si un cambio los afecta, añade una migración y una prueba.
 
 1. **Claves de datos en español** (`saque`, `fecha`, `rival`, `jugadores`…). Están en los Excel, las copias y `localStorage`; no se traducen.
-2. **Orden de `ACTIONS`.** Los recuentos se guardan por posición. Reordenar, insertar o quitar acciones corrompe los partidos ya grabados.
+2. **Orden de `ACTIONS`.** Los recuentos se guardan por posición. Reordenar, insertar o quitar acciones corrompe los partidos ya grabados. Añadir una al final es seguro, como se hizo con «Bloqueado»; los partidos antiguos tienen un recuento menos.
 3. **Textos de `ACTIONS` y `label`.** Forman las cabeceras del Excel de partido (`Saque: Ace`). Si cambia un texto, hay que seguir aceptando el anterior.
 4. **CSV de jugadores antiguos:** `power`→`saque`, `jump`→`recepcion`, `stamina`→`bloqueo`, `strategy`→`defensa`, `technique`→`colocacion`, `speed`→`ataque` (`OLD` en `js/data.js`).
 5. **Partidos sin `v: 2`:** guardaban `[buenas, errores]`. `upgrade()` en `js/equipo.js` los convierte a la mejor y la peor acción.
 6. **Claves de `localStorage`:** `radar-equipo:v1` (jugadores) y `radar-equipo:partidos:v1` (partidos).
 
-Formato actual de un partido, igual en la copia JSON (que es una lista de partidos):
+Formato de un partido, igual en la copia JSON (que es una lista de partidos). Los anotados en directo añaden `live`, `sets`, `score`, `rotation`, `serving`, `rallies` y `notas`; los demás no los tienen, así que no des por hecho que existen:
 
 ```json
 {
@@ -134,7 +138,7 @@ Los jugadores serán personas reales.
 - **Sin cuenta** no se ve nada, tampoco el directo.
 - **Técnicos:** leen y editan todo. **Jugadores:** leen los datos de todo el equipo y no editan.
 - **Apuntes y notas tácticas de los partidos:** solo los ve el cuerpo técnico. Van en tablas propias y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
-- No subas `data/publicado.js` con datos reales ni uses el acceso `admin`/`admin` como protección: ambos vienen en `1.zip` y desaparecen con T5.
+- El acceso `admin`/`admin` no protege nada. No metas datos reales en una versión publicada hasta terminar T5.
 - Las capturas de referencia contienen nombres reales y pertenecen a otra aplicación. No las subas ni copies su marca.
 - El campo `nota` actual pasará a ser un apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
 - En el navegador solo puede ir la clave pública de Supabase, nunca la `service_role`.

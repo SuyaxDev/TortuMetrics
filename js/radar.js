@@ -20,7 +20,9 @@
   function render(container, stats, player) {
     const { scoreToGrade, scoreToRadius, RINGS } = root.Grades;
     container.replaceChildren();
-    const summary = stats.map((s) => `${s.label} ${player[s.key]} (${scoreToGrade(player[s.key])})`).join(", ");
+    const summary = stats
+      .map((s) => `${s.label} ${player[s.key] ?? "sin datos"} (${scoreToGrade(player[s.key])})`)
+      .join(", ");
     const svg = el("svg", {
       viewBox: `0 0 ${W} ${H}`,
       role: "group",
@@ -70,7 +72,10 @@
       const label = el("g", { class: "r-label" });
       label.append(el("text", { x: lx, y: top, "text-anchor": "middle", class: "r-name" }, s.label));
       const line = el("text", { x: lx, y: top + 27, "text-anchor": "middle" });
-      line.append(el("tspan", { class: "r-grade" }, grade), el("tspan", { class: "r-value", dx: 6 }, value));
+      line.append(
+        el("tspan", { class: "r-grade" }, grade),
+        el("tspan", { class: "r-value", dx: 6 }, value ?? "sin datos"),
+      );
       label.append(line);
 
       const dot = el("circle", { cx: vx, cy: vy, r: 5.5, class: "r-dot" });
@@ -80,11 +85,11 @@
         r: 16,
         class: "r-hit",
         tabindex: 0,
-        "aria-label": `${s.label}: ${value} de 100, nota ${grade}`,
+        "aria-label": value === null ? `${s.label}: sin datos` : `${s.label}: ${value} de 100, nota ${grade}`,
       });
 
       const show = () => {
-        tip.textContent = `${s.label} · ${grade} · ${value}/100`;
+        tip.textContent = value === null ? `${s.label}: sin datos` : `${s.label} · ${grade} · ${value}/100`;
         tip.hidden = false;
         const box = svg.getBoundingClientRect(),
           host = container.getBoundingClientRect();

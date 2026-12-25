@@ -1,0 +1,425 @@
+/* Anotación en directo: marcador, sets, rotación y acciones. */
+(function (root) {
+  // Acciones que acaban la jugada: true = punto nuestro, false = punto rival.
+  const ENDS = {
+    saque: { 0: true, 2: false },
+    recepcion: { 3: false },
+    bloqueo: { 0: true, 2: false },
+    defensa: { 2: false },
+    ataque: { 0: true, 2: false, 3: false },
+  };
+  const h = (tag, cls, ...kids) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    n.append(...kids.flat().filter((k) => k !== null && k !== undefined));
+    return n;
+  };
+  const btn = (text, cls, fn) => Object.assign(h("button", cls, text), { type: "button", onclick: fn });
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "—");
+  const sum = (list) => (list || []).reduce((a, b) => a + b, 0);
+  const table = (head, rows) =>
+    h(
+      "div",
+      "scroll",
+      h(
+        "table",
+        "",
+        h(
+          "tr",
+          "",
+          head.map((x) => h("th", "", x)),
+        ),
+        rows.map((r) =>
+          h(
+            "tr",
+            "",
+            r.map((x) => h("td", "", String(x))),
+          ),
+        ),
+      ),
+    );
+  let selected = null,
+    history = [],
+    openId = null;
+
+  const fresh = (data) => ({
+    ...data,
+    id: String(Date.now()),
+    v: 2,
+    live: true,
+    favor: 0,
+    contra: 0,
+    parciales: "",
+    jugadores: {},
+    sets: [],
+    score: [0, 0],
+    rotation: 1,
+    serving: true,
+    rallies: [],
+    notas: "",
+  });
+
+  function point(m, won) {
+    m.rallies.push({ set: m.sets.length + 1, r: m.rotation, serving: m.serving, won });
+    m.score[won ? 0 : 1]++;
+    // Al recuperar el saque rotamos: el colocador pasa a la zona anterior.
+    if (won && !m.serving) m.rotation = m.rotation === 1 ? 6 : m.rotation - 1;
+    m.serving = won;
+  }
+  function closeSet(m) {
+    const [a, b] = m.score;
+    m.sets.push([a, b]);
+    m[a > b ? "favor" : "contra"]++;
+    m.parciales = m.sets.map((s) => s.join("-")).join(" ");
+    m.score = [0, 0];
+  }
+
+  // Filas del resumen: una por jugador con alguna acción.
+  function summary(m) {
+    return Object.entries(m.jugadores)
+      .map(([name, j]) => {
+        const n = (k) => j[k]?.[0] || 0,
+          rec = j.recepcion || [];
+        return [
+          name,
+          n("saque") + n("ataque") + n("bloqueo"),
+          `${n("saque")}/${sum(j.saque)}`,
+          `${n("ataque")}/${sum(j.ataque)}`,
+          pct((rec[0] || 0) + (rec[1] || 0), sum(rec)),
+          n("bloqueo"),
+          j,
+        ];
+      })
+      .sort((a, b) => b[1] - a[1]);
+  }
+
+  function render(box, match, ctx) {
+    const { players, stats, readOnly } = ctx,
+      A = root.Importer.ACTIONS;
+    if (!readOnly && openId !== match.id) {
+      openId = match.id;
+      history = [];
+      selected = null;
+    }
+    const again = (m) => render(box, m, ctx);
+    // Cada cambio se guarda al momento y se puede deshacer.
+    const change = (fn) => {
+      const next = structuredClone(match);
+      fn(next);
+      if (!ctx.store(next)) return;
+      history.push(match);
+      again(next);
+    };
+    const [a, b] = match.score || [0, 0],
+      sets = match.sets || [],
+      over = Math.max(match.favor, match.contra) >= 3; // best of five
+
+    const side = (title, name, value, won) =>
+      h(
+        "div",
+        `team ${won ? "us" : ""}`,
+        h("small", "", title),
+        h("strong", "", name),
+        h("b", "", String(value)),
+        Object.assign(
+          btn("+1", "solid", () => change((m) => point(m, won))),
+          { disabled: over },
+        ),
+      );
+    const board = h(
+      "section",
+      "panel board-live",
+      h("p", "", `SET ${sets.length + 1} · Sets ${match.favor} – ${match.contra}`),
+      h("div", "teams", side("Equipo", "CV Tortugas", a, true), side("Rival", match.rival, b, false)),
+      h(
+        "p",
+        "",
+        sets.map((s, i) => h("span", "chip", `Set ${i + 1}: ${s.join("-")}`)),
+      ),
+      over
+        ? h("p", "hint", "Partido decidido. Completa lo que falte y pulsa Finalizar.")
+        : btn(`Sumar set (empezar el set ${sets.length + 2})`, "plain", () => {
+            const goal = sets.length === 4 ? 15 : 25;
+            if (a === b) return ctx.notify("error", "No se puede cerrar un set empatado.");
+            if (
+              (Math.max(a, b) < goal || Math.abs(a - b) < 2) &&
+              !confirm(`El marcador es ${a}-${b}. ¿Cerrar el set igualmente?`)
+            )
+              return;
+            change(closeSet);
+          }),
+    );
+
+    const rotate = (step) =>
+      change((m) => {
+        m.rotation = ((m.rotation - 1 + step + 6) % 6) + 1;
+      });
+    const serve = (text, value) =>
+      btn(text, match.serving === value ? "solid" : "plain", () =>
+        change((m) => {
+          m.serving = value;
+        }),
+      );
+    const rotation = h(
+      "section",
+      "panel",
+      h(
+        "div",
+        "bar",
+        h("h3", "", "Rotación (zona del colocador)"),
+        h(
+          "div",
+          "row",
+          btn("‹", "plain", () => rotate(-1)),
+          h("strong", "rot", `R${match.rotation}`),
+          btn("›", "plain", () => rotate(1)),
+        ),
+      ),
+      h("div", "row", serve("Sacamos nosotros", true), serve("Saca el rival", false)),
+    );
+
+    const names = players.map((p) => p.nombre);
+    if (!names.includes(selected)) selected = null;
+    const picker = h(
+      "section",
+      "panel",
+      h("h3", "", "1 · Elige jugador"),
+      h(
+        "div",
+        "picker",
+        players.map((p) => {
+          const chip = btn("", p.nombre === selected ? "solid" : "plain", () => {
+            selected = p.nombre;
+            again(match);
+          });
+          chip.append(h("b", "", String(p.dorsal || "–")), ` ${p.nombre}`, h("small", "", p.posicion));
+          return chip;
+        }),
+      ),
+    );
+
+    const actions = h(
+      "section",
+      "panel",
+      h(
+        "div",
+        "bar",
+        h("h3", "", `2 · Registra la acción${selected ? ` · ${selected}` : ""}`),
+        Object.assign(
+          btn("Deshacer", "plain", () => {
+            const prev = history.at(-1);
+            if (!prev) return;
+            // Notes are not part of the undo history.
+            const next = { ...prev, notas: match.notas };
+            if (ctx.store(next)) {
+              history.pop();
+              again(next);
+            }
+          }),
+          { disabled: !history.length },
+        ),
+      ),
+      stats.map((s) =>
+        h(
+          "div",
+          "",
+          h("h4", "", s.label),
+          h(
+            "div",
+            "acts",
+            A[s.key].map(([label, value], i) => {
+              const b2 = btn(label, `act ${value > 0 ? "good" : value < 0 ? "bad" : ""}`, () =>
+                change((m) => {
+                  const record = (m.jugadores[selected] ||= {});
+                  const list = (record[s.key] ||= A[s.key].map(() => 0));
+                  list[i] = (list[i] || 0) + 1;
+                  if (!over && ENDS[s.key]?.[i] !== undefined) point(m, ENDS[s.key][i]);
+                }),
+              );
+              b2.disabled = !selected;
+              b2.append(h("b", "", String(match.jugadores[selected]?.[s.key]?.[i] || 0)));
+              return b2;
+            }),
+          ),
+        ),
+      ),
+    );
+
+    const rows = summary(match),
+      total = (k) => rows.reduce((x, r) => [x[0] + (r[6][k]?.[0] || 0), x[1] + sum(r[6][k])], [0, 0]);
+    const rec = rows.reduce((x, r) => x + (r[6].recepcion?.[0] || 0) + (r[6].recepcion?.[1] || 0), 0);
+    const note = (name) =>
+      root.Ratings.overall(
+        players.find((p) => p.nombre === name)?.posicion || "",
+        root.Ratings.player(name, [match]).scores,
+      ) ?? "—";
+    const HEAD = ["Jugador", "Pts", "Saq", "Atq", "Rec+", "Blq", "Val"];
+    const lines = rows.map((r) => [...r.slice(0, 6), note(r[0])]);
+    const card = (label, value) => h("div", "kpi", h("span", "", label), h("strong", "", String(value)));
+    const resume = h(
+      "section",
+      "panel",
+      h("h3", "", "Resumen del partido"),
+      h(
+        "div",
+        "kpis",
+        card(
+          "Puntos",
+          rows.reduce((x, r) => x + r[1], 0),
+        ),
+        card("Aces", total("saque")[0]),
+        card("Atq ef", pct(...total("ataque"))),
+        card("Rec+", pct(rec, total("recepcion")[1])),
+      ),
+      table(HEAD, lines),
+    );
+
+    const byRotation = [1, 2, 3, 4, 5, 6].map((r) => {
+      const list = (match.rallies || []).filter((x) => x.r === r),
+        won = list.filter((x) => x.won).length;
+      const receive = list.filter((x) => !x.serving),
+        serve = list.filter((x) => x.serving);
+      return [
+        `R${r}`,
+        won,
+        list.length - won,
+        pct(receive.filter((x) => x.won).length, receive.length),
+        pct(serve.filter((x) => x.won).length, serve.length),
+        2 * won - list.length,
+      ];
+    });
+    const rotations = h(
+      "section",
+      "panel",
+      h("h3", "", "Por rotación"),
+      table(["Rot", "Ganados", "Perdidos", "Side-out", "Break", "+/−"], byRotation),
+    );
+    const notes = h("textarea");
+    Object.assign(notes, {
+      rows: 4,
+      value: match.notas || "",
+      placeholder: "Observaciones tácticas, rotaciones, lesiones…",
+    });
+    notes.onchange = () => {
+      const next = { ...match, notas: notes.value };
+      if (ctx.store(next)) match.notas = notes.value;
+    };
+
+    const excel = () => {
+      if (!root.XLSX) return ctx.notify("error", "Sin conexión no se puede crear el Excel.");
+      const book = root.XLSX.utils.book_new();
+      root.XLSX.utils.book_append_sheet(book, root.XLSX.utils.aoa_to_sheet([HEAD, ...lines]), "Resumen");
+      root.XLSX.utils.book_append_sheet(
+        book,
+        root.XLSX.utils.aoa_to_sheet([["Rot", "Ganados", "Perdidos", "Side-out", "Break", "+/−"], ...byRotation]),
+        "Rotaciones",
+      );
+      root.XLSX.writeFile(book, `partido-${match.fecha}.xlsx`);
+    };
+    if (readOnly) {
+      const team = (name, value, us) =>
+        h("div", `team ${us ? "us" : ""}`, h("strong", "", name), h("b", "", String(value)));
+      const done = sets.length
+        ? sets.map((s, i) => `Set ${i + 1}: ${s.join("-")}`)
+        : (match.parciales || "").split(" ").filter(Boolean);
+      const view = h(
+        "section",
+        "panel board-live",
+        h(
+          "p",
+          "",
+          match.live
+            ? h(
+                "span",
+                "chip live-chip",
+                `En juego · Set ${sets.length + 1} · Sets ${match.favor} – ${match.contra} · R${match.rotation} · Saca ${match.serving ? "CV Tortugas" : match.rival}`,
+              )
+            : "Finalizado",
+        ),
+        h(
+          "div",
+          "teams",
+          team("CV Tortugas", match.live ? a : match.favor, true),
+          team(match.rival, match.live ? b : match.contra),
+        ),
+        h(
+          "p",
+          "",
+          done.map((t) => h("span", "chip", t)),
+        ),
+      );
+      const fundamentals = h(
+        "section",
+        "blocks",
+        stats.map((s) =>
+          h(
+            "div",
+            "panel stat",
+            h("h3", "", s.label),
+            A[s.key].map(([label], i) =>
+              h(
+                "div",
+                "line",
+                h("span", "", label),
+                h("b", "", String(rows.reduce((x, r) => x + (r[6][s.key]?.[i] || 0), 0))),
+              ),
+            ),
+          ),
+        ),
+      );
+      const top = h(
+        "header",
+        "hero",
+        h(
+          "div",
+          "",
+          h("p", "kicker", `${match.fecha.split("-").reverse().join("/")} · ${match.lugar}`),
+          h("h2", "", `vs ${match.rival}`),
+        ),
+        h(
+          "div",
+          "row no-print",
+          h("a", "plain", "Volver"),
+          btn("PDF", "plain", () => print()),
+          btn("Excel", "plain", excel),
+          btn("MVP", "plain", mvp),
+        ),
+      );
+      top.querySelector("a").href = "#partidos";
+      return box.replaceChildren(top, view, resume, fundamentals, ...(match.rallies?.length ? [rotations] : []));
+    }
+    const head = h(
+      "header",
+      "hero",
+      h("div", "", h("p", "kicker", match.fecha.split("-").reverse().join("/")), h("h2", "", `vs ${match.rival}`)),
+      h(
+        "div",
+        "row no-print",
+        btn("Borrar", "plain", ctx.remove),
+        btn("PDF", "plain", () => print()),
+        btn("Excel", "plain", excel),
+        btn("MVP", "plain", mvp),
+        btn("Finalizar", "solid", () => {
+          const done = structuredClone(match);
+          if (done.score[0] !== done.score[1]) closeSet(done);
+          if (done.favor === done.contra) return ctx.notify("error", "No se puede finalizar con empate a sets.");
+          if (confirm(`¿Finalizar el partido ${done.favor}-${done.contra}?`)) ctx.finish({ ...done, live: false });
+        }),
+      ),
+    );
+    function mvp() {
+      root.MvpCard.open(match, players);
+    }
+    box.replaceChildren(
+      head,
+      board,
+      h(
+        "div",
+        "live-grid",
+        h("div", "column no-print", rotation, picker, actions),
+        h("div", "column", resume, rotations, h("section", "panel", h("h3", "", "Notas del partido"), notes)),
+      ),
+    );
+  }
+  root.Live = { render, fresh };
+})(window);

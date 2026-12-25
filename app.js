@@ -1,7 +1,7 @@
 /* Interfaz: plantilla, ficha del jugador y botones de datos. */
 (async function () {
   const $ = (id) => document.getElementById(id);
-  const { scoreToGrade, average } = window.Grades;
+  const { scoreToGrade } = window.Grades;
 
   let defaults,
     stats,
@@ -21,7 +21,8 @@
       .slice(0, 2)
       .map((w) => w[0].toUpperCase())
       .join("");
-  const score = (p) => average(stats.map((s) => p[s.key]));
+  const rate = (p) => window.Ratings.player(p.nombre, window.Views.latestSeason(window.Team.matches()));
+  const score = (p) => window.Ratings.overall(p.posicion, rate(p).scores);
 
   // Iniciales de fondo; si la foto carga, las cubre.
   function avatar(player, cls) {
@@ -66,15 +67,27 @@
   }
 
   function renderDetail() {
-    const p = players[selected],
-      avg = score(p);
-    $("name").textContent = p.nombre;
-    $("meta").textContent = [p.dorsal && `Dorsal ${p.dorsal}`, p.posicion].filter(Boolean).join(" · ");
-    $("note").textContent = p.nota;
-    $("avg-grade").textContent = scoreToGrade(avg);
-    $("avg-value").textContent = `${avg} / 100`;
-    window.Radar.render($("radar"), stats, p);
-    $("photo").replaceChildren(avatar(p, "large"));
+    window.Views.player($("detail"), players[selected], stats, window.Team.matches(), savePhoto);
+  }
+
+  // Reduce la foto antes de guardarla en el navegador.
+  async function savePhoto(file) {
+    if (!window.Auth.isAdmin()) return;
+    try {
+      const image = await createImageBitmap(file),
+        canvas = make("canvas");
+      const scale = Math.min(1, 400 / Math.max(image.width, image.height));
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      const next = players.map((p, i) => (i === selected ? { ...p, foto: canvas.toDataURL("image/jpeg", 0.8) } : p));
+      if (!window.Data.storage.save(next)) throw new Error("El navegador no permite guardar.");
+      players = next;
+      select(selected);
+      window.Team.refresh();
+    } catch (err) {
+      message("error", "No se pudo guardar la foto.", [err.message]);
+    }
   }
 
   // Cambia la selección sin reconstruir la lista, para conservar foco y scroll.
@@ -155,8 +168,13 @@
     if (result.errors.length) return message("error", "Error en los datos base (data/players.json):", result.errors);
     defaults = result.players;
     players = window.Data.storage.load(stats) || defaults;
+    window.Team.init(
+      () => players,
+      stats,
+      message,
+      () => select(selected),
+    );
     select(0);
-    window.Team.init(() => players, stats, message);
   } catch (err) {
     message("error", "No se pudieron cargar los datos base.", [err.message]);
   }
