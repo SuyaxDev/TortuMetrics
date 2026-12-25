@@ -140,7 +140,7 @@ Formato de un partido. `nombres` conserva el nombre de quien ya no está en la p
 
 ## Privacidad y permisos
 
-La base de datos está en `supabase/migrations/` y se explica en [docs/supabase.md](docs/supabase.md). Las migraciones las ejecuta una persona en el SQL Editor: no uses el MCP de Supabase ni pidas claves secretas. El equipo quiere poder manejar la plataforma sin Claude, así que cualquier paso manual nuevo va en esa guía.
+La base de datos está en `supabase/migrations/` y se explica en [docs/esquema.md](docs/esquema.md) (qué y por qué) y [docs/supabase.md](docs/supabase.md) (uso diario). Si cambias el esquema, actualiza ambos. Las migraciones las ejecuta una persona en el SQL Editor: no uses el MCP de Supabase ni pidas claves secretas. El equipo quiere poder manejar la plataforma sin Claude, así que cualquier paso manual nuevo va en esa guía.
 
 Los jugadores serán personas reales.
 

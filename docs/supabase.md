@@ -1,6 +1,6 @@
 # Guía de Supabase
 
-Para manejar la base de datos sin depender de nadie, ni de Claude. Todo se hace desde https://supabase.com/dashboard.
+Para manejar la base de datos sin depender de nadie, ni de Claude. Todo se hace desde https://supabase.com/dashboard. Si quieres saber por qué las tablas son así, lee el [esquema](esquema.md).
 
 ## Qué es cada cosa
 
