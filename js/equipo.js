@@ -7,7 +7,6 @@
     if (content !== undefined) n.textContent = content;
     return n;
   };
-  const SYNC = 10000; // ms between checks of the live match
   let getPlayers,
     app,
     stats,
@@ -103,9 +102,16 @@
 
   const done = () => matches.filter((m) => !m.live);
 
+  let liveId = null, // the one being logged, when there are several
+    authors = {},
+    pressing = false, // a finger or the mouse is down on the live match
+    late = false; // there are changes not drawn yet
+  const liveMatch = () => matches.find((m) => m.live && m.id === liveId) ?? matches.find((m) => m.live);
+
   function renderLive() {
-    const match = matches.find((m) => m.live),
+    const match = liveMatch(),
       box = $("live");
+    late = false;
     $("start").hidden = !!match;
     box.hidden = !match;
     const banner = $("banner");
@@ -117,24 +123,13 @@
       players: getPlayers(),
       stats,
       notify,
-      // The screen changes at once; the database is updated right after, in order.
-      log: (next, events) => {
-        replace(next);
-        send(() => root.Cloud.addEvents(id, events));
-      },
-      undo: (next, ids) => {
-        replace(next);
-        send(() => root.Cloud.voidEvents(ids));
-      },
-      note: (next) => {
-        replace(next);
-        send(() => root.Cloud.saveMatchNote(id, next.notas));
-      },
-      finish: async (next) => {
-        if (!failing) await queue;
-        if (failing) return notify("error", "Hay cambios sin guardar. Espera a recuperar la conexión para finalizar.");
-        await app.save(() => root.Cloud.finishMatch(next), "Partido finalizado.");
-      },
+      entries: root.LiveLog.entries(id),
+      authors,
+      waiting: root.LiveLog.waiting(),
+      log: (...events) => root.LiveLog.log(match, events),
+      cancel: (entry) => root.LiveLog.cancel(id, entry),
+      note: (text) => root.LiveLog.note(match, text),
+      finish: () => finish(id),
       remove: async () => {
         if (!confirm("¿Borrar el partido en juego para todo el equipo?")) return;
         await app.save(() => root.Cloud.removeMatch(id), "Partido borrado.");
@@ -142,57 +137,56 @@
     });
   }
 
-  // ---- Live match: saving and following
-  let queue = Promise.resolve(),
-    pending = 0,
-    failing = false,
-    stamp = 0; // changes with every local action, to discard answers that are already old
-  const replace = (next) => {
-    matches = matches.map((m) => (m.id === next.id ? next : m));
-    renderMatches();
-  };
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-
-  // One at a time and in order. Without connection it keeps trying: the ids avoid duplicates.
-  function send(task) {
-    pending++;
-    stamp++;
-    queue = queue.then(async () => {
-      for (;;) {
-        try {
-          await task();
-          if (failing) notify("ok", "Conexión recuperada. Todo está guardado.");
-          failing = false;
-          break;
-        } catch (err) {
-          if (!err.offline) {
-            notify("error", "No se ha guardado el último cambio.", [err.message]);
-            break;
-          }
-          if (!failing) notify("error", "Sin conexión. No cierres la página: se guardará al recuperarla.");
-          failing = true;
-          await wait(3000);
-        }
+  // Finishes with what everybody has logged, not only with what this screen shows.
+  async function finish(id) {
+    const offline = () => notify("error", "Hay cambios sin enviar. Espera a recuperar la conexión para finalizar.");
+    try {
+      if (!(await root.LiveLog.settle(id))) return offline();
+      let match = root.LiveLog.build(id);
+      const [a, b] = match.score;
+      const result = [match.favor + (a > b), match.contra + (b > a)];
+      if (result[0] === result[1]) return notify("error", "No se puede finalizar con empate a sets.");
+      if (!confirm(`¿Finalizar el partido ${result.join("-")} para todos los que están anotando?`)) return;
+      if (a !== b) {
+        root.LiveLog.log(match, [{ kind: "set_end" }]);
+        if (!(await root.LiveLog.settle(id))) return offline();
+        match = root.LiveLog.build(id);
       }
-      if (!--pending) sync();
-    });
+      await app.save(() => root.Cloud.finishMatch(match), "Partido finalizado.");
+    } catch (err) {
+      notify("error", "No se ha podido finalizar.", [err.message]);
+    }
   }
 
-  // Brings what others have saved in the live match. A match that starts or ends reloads everything.
-  async function sync() {
-    if (document.hidden || pending) return;
-    const mark = stamp;
-    try {
-      const live = await root.Cloud.matches(true);
-      if (pending || mark !== stamp) return;
-      const current = matches.filter((m) => m.live);
-      if (live.map((m) => m.id).join() !== current.map((m) => m.id).join()) return await app.reload(true);
-      if (JSON.stringify(live) === JSON.stringify(current)) return;
-      matches = matches.map((m) => live.find((x) => x.id === m.id) ?? m);
-      renderMatches();
-      if (!$("live").contains(document.activeElement) || document.activeElement.tagName !== "TEXTAREA") renderLive();
-      renderViewer();
-    } catch {} // the next check tries again
+  // Someone, maybe here, has changed a live match.
+  function liveChanged(id) {
+    const next = root.LiveLog.build(id);
+    if (!next) return;
+    matches = matches.map((m) => (m.id === id ? next : m));
+    renderMatches();
+    renderViewer();
+    paintLive();
+  }
+  // Drawing replaces the buttons: in the middle of a tap it would be lost, and so would unsaved notes.
+  function paintLive() {
+    const writing = $("live").contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA";
+    if (pressing || writing) late = true;
+    else renderLive();
+  }
+  function release() {
+    if (!pressing) return;
+    // After the click that follows.
+    setTimeout(() => {
+      pressing = false;
+      if (late) paintLive();
+    });
+  }
+  function liveReady() {
+    renderLive();
+    $("live").addEventListener("pointerdown", () => (pressing = true));
+    root.addEventListener("pointerup", release);
+    root.addEventListener("pointercancel", release);
+    $("live").addEventListener("focusout", () => setTimeout(() => late && paintLive()));
   }
 
   function renderTeam() {
@@ -363,7 +357,11 @@
           remove = make("button", "Borrar", "plain");
         if (m.live) change.textContent = "Continuar";
         change.onclick = () => {
-          if (m.live) return $("live").scrollIntoView();
+          if (m.live) {
+            liveId = m.id;
+            renderLive();
+            return $("live").scrollIntoView();
+          }
           edit(m);
           $("manual").open = true;
           $("form-title").scrollIntoView();
@@ -428,11 +426,12 @@
   }
 
   // New data from the database. The typed forms stay, unless the squad has changed.
-  function set(next, squadChanged) {
+  function set(next, squadChanged, names) {
     matches = next;
+    authors = names;
     renderMatches();
     renderTeam();
-    renderLive();
+    paintLive();
     renderViewer();
     if (!squadChanged) return;
     renderSheet();
@@ -519,9 +518,6 @@
       $("legacy").hidden = true;
     };
     root.addEventListener("hashchange", show);
-    root.addEventListener("focus", sync);
-    setInterval(sync, SYNC);
-    root.addEventListener("beforeunload", (e) => pending && e.preventDefault());
     edit();
   }
 
@@ -568,5 +564,5 @@
       .filter((id) => !getPlayers().some((p) => p.id === id))
       .map(nameOf);
 
-  root.Team = { init, set, show, missing, matches: done };
+  root.Team = { init, set, show, liveChanged, liveReady, missing, matches: done };
 })(window);

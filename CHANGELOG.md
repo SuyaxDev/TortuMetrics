@@ -43,7 +43,7 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                         |
 | T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                     |
 | T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Hecha                                                                      |
-| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                                                  |
+| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Hecha; falta ejecutar la tercera migración y probar con varios móviles     |
 | T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                  |
 | T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Pendiente                                                                  |
 | T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
@@ -51,9 +51,9 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
-### Diseño previsto para anotar entre varios (T4, T9, T12)
+### Diseño para anotar entre varios (T4, T9, T12)
 
-Cada acción y cada punto se guarda como un registro propio, con ID único, autor, hora y set. Los totales se calculan sumando registros. Así, dos personas no se pisan, lo anotado sin conexión se envía después y corregir consiste en anular o añadir registros. Desde T5 el directo ya guarda así cada acción; para T9 faltan la actualización inmediata, resolver las acciones simultáneas (rotación y saque) y conservar lo pendiente si se cierra la página.
+Cada acción y cada punto se guarda como un registro propio, con ID único, autor, hora y set. Los totales se calculan sumando registros. Así, dos personas no se pisan, lo anotado sin conexión se envía después y corregir consiste en anular o añadir registros. Está explicado en [docs/esquema.md](docs/esquema.md).
 
 ### Por decidir
 
@@ -75,11 +75,13 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### Limitaciones de la versión actual
 
-- El directo se actualiza cada 10 segundos y está pensado para un único anotador (T9).
-- Sin conexión, el directo reintenta solo mientras la página siga abierta (T9). El resto de cambios avisan de que no se han guardado.
+- El directo tarda unos 2 segundos en mostrar lo que anotan los demás.
+- Si dos personas anotan la misma acción de un jugador, cuenta dos veces: hay que repartirse el trabajo. Los puntos del marcador sí se cuentan una sola vez.
+- Si alguien sin conexión se salta un punto, sus puntos siguientes no coincidirán con los de los demás y habrá que corregir el marcador.
+- Sin conexión se puede seguir anotando, pero no abrir la web. Lo pendiente se envía al volver a abrirla con conexión, en el mismo navegador y con la misma cuenta.
+- Lo que no es el directo no se guarda sin conexión; la web avisa.
 - Las cuentas y contraseñas se gestionan desde el panel de Supabase (T14).
 - «Descargar copia» no incluye las fotos ni las cuentas. Las copias automáticas sí (T13).
-- «Deshacer» deja de estar disponible al recargar la página (T9).
 - Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
 - «Descargar copia» no incluye los apuntes sobre jugadores. Las copias automáticas sí.
 - Cualquier técnico puede cambiar o borrar los apuntes de otro.
@@ -89,6 +91,10 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Directo entre varios anotadores (T9). Un punto anotado por dos personas cuenta una vez y, si no coinciden, la pantalla lo avisa. «Últimas anotaciones» muestra quién anotó cada cosa y permite anularla. «Deshacer» solo quita lo propio.
+- Lo anotado sin conexión se conserva aunque se cierre la página, y cuenta aunque otra persona finalice antes el partido.
+- Tercera migración, `20261227000000_several_loggers.sql`: **falta ejecutarla en Supabase**. Comprobado en local que las copias automáticas siguen funcionando con ella.
+- Probado con dos cuentas a la vez y datos ficticios, en escritorio y móvil. Sin probar con móviles reales ni en el proyecto de Supabase.
 - Apuntes privados en la ficha del jugador (T8): añadir, editar y borrar, con fecha y autor. Los comentarios importados de la columna `nota` aparecen ahí.
 - Las notas tácticas se pueden leer y cambiar también con el partido terminado.
 - Puestas en marcha las copias automáticas (T13). La primera, con los datos reales, terminó bien. Cada noche se copian datos, cuentas y fotos, y cada copia se comprueba recuperándola en una base de datos temporal. Están en un repositorio privado aparte, `tortu-copias`.

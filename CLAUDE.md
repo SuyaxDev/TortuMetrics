@@ -61,8 +61,8 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 
 ## Estado y destino
 
-- **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo para un anotador y tarjeta MVP.
-- **Acordado, aún sin construir:** directo entre varias personas, partidos incompletos y publicación en Vercel.
+- **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo entre varios anotadores y tarjeta MVP.
+- **Acordado, aún sin construir:** partidos incompletos y publicación en Vercel.
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
@@ -71,25 +71,28 @@ No des por hecho que algo acordado ya existe: compruébalo en el código y en el
 
 HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es una función autoejecutada que publica un objeto en `window`. El orden de los `<script>` en `index.html` importa.
 
-| Archivo             | Global        | Responsabilidad                                                                                      |
-| ------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `js/grades.js`      | `Grades`      | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras                              |
-| `js/data.js`        | `Data`        | Leer, validar y exportar jugadores. No toca la interfaz                                              |
-| `js/radar.js`       | `Radar`       | Gráfico SVG de 6 ejes                                                                                |
-| `js/importar.js`    | `Importer`    | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección                           |
-| `js/notas.js`       | `Ratings`     | Fórmula de notas: efectos por acción, valoración de partido, nota y pesos por posición               |
-| `js/config.js`      | `CONFIG`      | URL y clave pública de Supabase                                                                      |
-| `js/events.js`      | `Events`      | Convertir acciones guardadas en un partido, y al revés                                               |
-| `js/cloud.js`       | `Cloud`       | Única puerta a Supabase: sesión, lectura y guardado                                                  |
-| `js/adjustments.js` | `Adjustments` | Ajustes manuales cargados                                                                            |
-| `js/login.js`       | `Auth`        | Pantalla de acceso y rol de la cuenta                                                                |
-| `js/vistas.js`      | `Views`       | Portada, MVP de la semana, ficha y temporadas                                                        |
-| `js/directo.js`     | `Live`        | Anotación en directo y vista de solo lectura de un partido                                           |
-| `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP para stories, dibujada en un canvas                                                   |
-| `js/equipo.js`      | `Team`        | Partidos, copias, envío del directo y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
-| `app.js`            | ninguno       | Arranque, recarga de datos, lista y ficha de jugadores                                               |
+| Archivo             | Global        | Responsabilidad                                                                                          |
+| ------------------- | ------------- | -------------------------------------------------------------------------------------------------------- |
+| `js/grades.js`      | `Grades`      | Nota 0–100 a letra, radio y media. Única fuente de verdad de las letras                                  |
+| `js/data.js`        | `Data`        | Leer, validar y exportar jugadores. No toca la interfaz                                                  |
+| `js/radar.js`       | `Radar`       | Gráfico SVG de 6 ejes                                                                                    |
+| `js/importar.js`    | `Importer`    | `ACTIONS` (puntuación), plantilla e importación de partidos con corrección                               |
+| `js/notas.js`       | `Ratings`     | Fórmula de notas: efectos por acción, valoración de partido, nota y pesos por posición                   |
+| `js/config.js`      | `CONFIG`      | URL y clave pública de Supabase                                                                          |
+| `js/events.js`      | `Events`      | Convertir acciones guardadas en un partido, y al revés                                                   |
+| `js/cloud.js`       | `Cloud`       | Única puerta a Supabase: sesión, lectura y guardado                                                      |
+| `js/adjustments.js` | `Adjustments` | Ajustes manuales cargados                                                                                |
+| `js/livelog.js`     | `LiveLog`     | Directo entre varios: enviar, recibir y conservar lo pendiente                                           |
+| `js/login.js`       | `Auth`        | Pantalla de acceso y rol de la cuenta                                                                    |
+| `js/vistas.js`      | `Views`       | Portada, MVP de la semana, ficha y temporadas                                                            |
+| `js/directo.js`     | `Live`        | Anotación en directo y vista de solo lectura de un partido                                               |
+| `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP para stories, dibujada en un canvas                                                       |
+| `js/equipo.js`      | `Team`        | Partidos, copias, repintado del directo y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
+| `app.js`            | ninguno       | Arranque, recarga de datos, lista y ficha de jugadores                                                   |
 
-**Cómo se guarda:** todo pasa por `Cloud`. Tras guardar, `reload()` (`app.js`) vuelve a leer la base de datos y repinta. El directo es la excepción: cambia la pantalla al momento y envía las acciones en orden (`send()` en `js/equipo.js`); sin conexión, reintenta hasta lograrlo.
+**Cómo se guarda:** todo pasa por `Cloud`. Tras guardar, `reload()` (`app.js`) vuelve a leer la base de datos y repinta. El directo es la excepción: pasa por `LiveLog`, que cambia la pantalla al momento, guarda lo pendiente en `localStorage`, lo envía en orden y cada 2 segundos trae lo de los demás.
+
+**Directo entre varios:** el partido se reconstruye siempre desde sus acciones (`Events`), y el resultado no puede depender del orden en que lleguen. Cada punto lleva su set y su número de jugada (`rally`): dos puntos con el mismo número son la misma jugada y cuentan una vez. No repintes `#live` directamente: usa `paintLive()`, que espera si alguien está pulsando o escribiendo.
 
 `data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. La web solo usa sus fundamentos (`stats`); los jugadores ficticios son para las pruebas. PapaParse, SheetJS y el cliente de Supabase se cargan desde CDN con versión fija, así que hace falta internet. Si actualizas el de Supabase, cambia también su `integrity`.
 
@@ -127,7 +130,7 @@ Hay archivos de usuarios con estos formatos. Si un cambio los afecta, añade una
 6. **Partidos `v: 2`:** guardaban el nombre del jugador en lugar de su ID. `upgrade()` los convierte.
 7. **ID de jugador:** no cambia nunca, ni al renombrar. Lo asigna `assignIds()` en `js/data.js` a partir del primer nombre.
 8. **Copias:** las antiguas son una lista de partidos; las actuales, un objeto con `v`, `players`, `matches` y `adjustments`. Hay que aceptar ambas.
-9. **Claves de `localStorage`:** `radar-equipo:v1`, `radar-equipo:partidos:v1` y `radar-equipo:ajustes:v1` son de la versión sin cuentas. Ya no se escriben; `Data.legacy` las lee para subirlas a la base de datos.
+9. **Claves de `localStorage`:** `radar-equipo:v1`, `radar-equipo:partidos:v1` y `radar-equipo:ajustes:v1` son de la versión sin cuentas. Ya no se escriben; `Data.legacy` las lee para subirlas a la base de datos. `radar-equipo:pendiente:<cuenta>:<id>` guarda lo anotado en directo que aún no se ha enviado: si cambias su formato, sigue aceptando el anterior.
 10. **Migraciones SQL:** la web y la base de datos se actualizan por separado. Una migración nueva debe funcionar también con la web ya publicada.
 
 Formato de un partido. `nombres` conserva el nombre de quien ya no está en la plantilla. Los anotados en directo añaden `live`, `sets`, `score`, `rotation`, `serving`, `rallies` y `notas`; los demás no los tienen, así que no des por hecho que existen:

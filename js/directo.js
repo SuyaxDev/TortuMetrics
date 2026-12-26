@@ -39,7 +39,6 @@
       ),
     );
   let selected = null,
-    history = [],
     openId = null;
 
   // Filas del resumen: una por jugador con alguna acción.
@@ -66,23 +65,11 @@
       A = root.Importer.ACTIONS;
     if (!readOnly && openId !== match.id) {
       openId = match.id;
-      history = [];
       selected = null;
     }
-    const again = (m) => render(box, m, ctx);
-    // Every change is one or more events, saved at once, and can be undone.
     const change = (...events) => {
-      const next = structuredClone(match);
-      const rows = events.map((e) => {
-        const set_number = Math.min(next.sets.length + 1, 5);
-        const { rotation, serving } = next;
-        root.Events.apply(next, e);
-        return { id: crypto.randomUUID(), set_number, ...(e.kind === "point" ? { rotation, serving } : {}), ...e };
-      });
-      if (rows.some((r) => r.kind === "action")) next.nombres[selected] = current.nombre;
-      history.push({ before: match, ids: rows.map((r) => r.id) });
-      ctx.log(next, rows);
-      again(next);
+      document.activeElement?.blur(); // some phones keep the focus in the notes
+      ctx.log(...events);
     };
     const current = players.find((p) => p.id === selected);
     const [a, b] = match.score || [0, 0],
@@ -105,6 +92,16 @@
       "section",
       "panel board-live",
       h("p", "", `SET ${sets.length + 1} · Sets ${match.favor} – ${match.contra}`),
+      ctx.waiting
+        ? h("p", "live-alert", `Sin conexión · ${ctx.waiting} ${ctx.waiting === 1 ? "cambio" : "cambios"} por enviar`)
+        : null,
+      match.dispute
+        ? h(
+            "p",
+            "live-alert",
+            "Dos personas han dado el último punto a equipos distintos. Cuenta el primero: anula abajo el que esté mal.",
+          )
+        : null,
       h("div", "teams", side("Equipo", "CV Tortugas", a, true), side("Rival", match.rival, b, false)),
       h(
         "p",
@@ -164,7 +161,7 @@
         players.map((p) => {
           const chip = btn("", p.id === selected ? "solid" : "plain", () => {
             selected = p.id;
-            again(match);
+            render(box, match, ctx);
           });
           chip.append(h("b", "", String(p.dorsal || "–")), ` ${p.nombre}`, h("small", "", p.posicion));
           return chip;
@@ -172,6 +169,8 @@
       ),
     );
 
+    // Undo only affects what this account has logged; the list below can cancel anything.
+    const own = ctx.entries?.findLast((e) => e.mine);
     const actions = h(
       "section",
       "panel",
@@ -181,14 +180,10 @@
         h("h3", "", `2 · Registra la acción${current ? ` · ${current.nombre}` : ""}`),
         Object.assign(
           btn("Deshacer", "plain", () => {
-            const last = history.pop();
-            if (!last) return;
-            // Notes are not part of the undo history.
-            const next = { ...last.before, notas: match.notas };
-            ctx.undo(next, last.ids);
-            again(next);
+            document.activeElement?.blur();
+            ctx.cancel(own);
           }),
-          { disabled: !history.length },
+          { disabled: !own },
         ),
       ),
       stats.map((s) =>
@@ -267,10 +262,7 @@
       value: match.notas || "",
       placeholder: "Observaciones tácticas, rotaciones, lesiones…",
     });
-    notes.onchange = () => {
-      match = { ...match, notas: notes.value };
-      ctx.note(match);
-    };
+    notes.onchange = () => ctx.note(notes.value);
 
     const excel = () => {
       if (!root.XLSX) return ctx.notify("error", "Sin conexión no se puede crear el Excel.");
@@ -382,27 +374,48 @@
         btn("PDF", "plain", () => print()),
         btn("Excel", "plain", excel),
         btn("MVP", "plain", mvp),
-        btn("Finalizar", "solid", () => {
-          const done = structuredClone(match);
-          const open = done.score[0] !== done.score[1];
-          if (open) root.Events.apply(done, { kind: "set_end" });
-          if (done.favor === done.contra) return ctx.notify("error", "No se puede finalizar con empate a sets.");
-          if (!confirm(`¿Finalizar el partido ${done.favor}-${done.contra}?`)) return;
-          if (open) change({ kind: "set_end" });
-          ctx.finish({ ...done, live: false });
-        }),
+        btn("Finalizar", "solid", ctx.finish),
       ),
     );
     function mvp() {
       root.MvpCard.open(match, players);
     }
+    const describe = (e) => {
+      if (e.kind === "action") return `${name(e.player_id)} · ${labels[e.skill]}: ${A[e.skill][e.action_index][0]}`;
+      if (e.kind === "point") return e.won ? "Punto nuestro" : "Punto del rival";
+      if (e.kind === "set_end") return `Fin del set ${e.set_number}`;
+      return `Corrección: R${e.rotation}, ${e.serving ? "sacamos nosotros" : "saca el rival"}`;
+    };
+    const labels = Object.fromEntries(stats.map((s) => [s.key, s.label]));
+    const recent = h(
+      "section",
+      "panel no-print recent",
+      h("h3", "", "Últimas anotaciones"),
+      ctx.entries.length ? null : h("p", "hint", "Aquí aparecerá lo que anote cada persona."),
+      ctx.entries
+        .slice(-8)
+        .reverse()
+        .map((entry) =>
+          h(
+            "div",
+            "line",
+            h(
+              "span",
+              "",
+              entry.events.map(describe).join(" · "),
+              h("small", "", entry.mine ? "Tú" : ctx.authors[entry.by] || "Otra persona"),
+            ),
+            btn("Anular", "plain", () => ctx.cancel(entry)),
+          ),
+        ),
+    );
     box.replaceChildren(
       head,
       board,
       h(
         "div",
         "live-grid",
-        h("div", "column no-print", rotation, picker, actions),
+        h("div", "column no-print", rotation, picker, actions, recent),
         h("div", "column", resume, rotations, h("section", "panel", h("h3", "", "Notas del partido"), notes)),
       ),
     );

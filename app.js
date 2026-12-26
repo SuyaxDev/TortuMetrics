@@ -122,6 +122,7 @@
   async function reload(background = false) {
     const mine = ++loading;
     const data = await window.Cloud.load();
+    data.matches = await window.LiveLog.follow(data.matches);
     if (mine !== loading) return; // a newer load is on its way
     const list = JSON.stringify(data.players.map((p) => [p.id, p.nombre]));
     const squadChanged = list !== JSON.stringify(players.map((p) => [p.id, p.nombre]));
@@ -131,7 +132,7 @@
     window.Adjustments.set(data.adjustments);
     if (!players.some((p) => p.id === selected)) selected = players[0]?.id ?? null;
     const typing = background && $("detail").contains(document.activeElement);
-    window.Team.set(data.matches, squadChanged);
+    window.Team.set(data.matches, squadChanged, data.authors);
     if (typing) renderRoster();
     else select(selected);
   }
@@ -224,9 +225,15 @@
   } catch (err) {
     return message("error", "No se ha podido cargar la configuración.", [err.message]);
   }
-  await window.Auth.start(async () => {
+  await window.Auth.start(async (account) => {
     window.Team.init({ players: () => players, everyone: () => everyone, stats, message, save, reload });
     await reload();
     window.Team.show();
+    window.LiveLog.start(account.id, {
+      changed: window.Team.liveChanged,
+      reload: () => reload(true),
+      notify: message,
+    });
+    window.Team.liveReady();
   });
 })();

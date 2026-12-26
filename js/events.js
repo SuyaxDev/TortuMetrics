@@ -1,31 +1,51 @@
 /* A match is stored as events (action, point, set_end, rotation). This turns them into the match the
    interface uses, and back. Pure functions: no storage, no interface. */
 (function (root) {
-  const blank = () => ({ sets: [], score: [0, 0], rotation: 1, serving: true, rallies: [] });
+  const MAX_SETS = 5;
   const scores = (sets) => sets.map((s) => s.join("-")).join(" ");
 
-  // Changes the match m with one event.
-  function apply(m, e) {
-    if (e.kind === "action") {
-      const record = (m.jugadores[e.player_id] ||= {});
-      const list = (record[e.skill] ||= root.Importer.ACTIONS[e.skill].map(() => 0));
-      list[e.action_index] = (list[e.action_index] || 0) + (e.amount ?? 1);
-      return;
-    }
-    if (e.rotation) m.rotation = e.rotation;
-    if (typeof e.serving === "boolean") m.serving = e.serving;
-    if (e.kind === "point") {
-      m.rallies.push({ set: m.sets.length + 1, r: m.rotation, serving: m.serving, won: e.won });
-      m.score[e.won ? 0 : 1]++;
-      // Winning back the serve rotates the team: the setter moves to the previous zone.
-      if (e.won && !m.serving) m.rotation = m.rotation === 1 ? 6 : m.rotation - 1;
-      m.serving = e.won;
-    } else if (e.kind === "set_end") {
+  /* Replays points, sets and rotations, given in the order they were saved. The result depends on the set and
+     the rally of each event, not on when it arrived: people without connection send theirs later. */
+  function replay(m, timeline) {
+    const sets = {},
+      closed = new Set();
+    timeline.forEach((e) => {
+      const number = e.set_number ?? closed.size + 1;
+      if (e.kind === "set_end") return closed.add(number);
+      const set = (sets[number] ||= { items: [], last: 0 });
+      const rally = e.rally ?? set.last + 1; // events saved before rallies had a number
+      if (e.kind === "point") set.last = Math.max(set.last, rally);
+      set.items.push({ ...e, rally });
+    });
+    for (let number = 1; number <= MAX_SETS + 1; number++) {
+      const { items, last } = sets[number] ?? { items: [], last: 0 };
+      const counted = new Map();
+      // A rotation correction comes before the point of its rally. The sort keeps the saved order otherwise.
+      items.sort((a, b) => a.rally - b.rally || (a.kind === "point") - (b.kind === "point"));
+      m.score = [0, 0];
+      m.dispute = null;
+      items.forEach((e) => {
+        if (e.kind === "point" && counted.has(e.rally)) {
+          // The same rally logged by two people counts once. If they disagree, the first one stays.
+          if (e.rally === last && counted.get(e.rally) !== e.won) m.dispute = e.rally;
+          return;
+        }
+        if (e.rotation) m.rotation = e.rotation;
+        if (typeof e.serving === "boolean") m.serving = e.serving;
+        if (e.kind !== "point") return;
+        counted.set(e.rally, e.won);
+        m.rallies.push({ set: number, r: m.rotation, serving: m.serving, won: e.won });
+        m.score[e.won ? 0 : 1]++;
+        // Winning back the serve rotates the team: the setter moves to the previous zone.
+        if (e.won && !m.serving) m.rotation = m.rotation === 1 ? 6 : m.rotation - 1;
+        m.serving = e.won;
+      });
+      m.rally = last + 1;
+      if (!closed.has(number)) return;
       const [a, b] = m.score;
       m.sets.push([a, b]);
       m[a > b ? "favor" : "contra"]++;
       m.parciales = scores(m.sets);
-      m.score = [0, 0];
     }
   }
 
@@ -34,12 +54,14 @@
     const { id, fecha, rival, lugar, status, actions, timeline } = record;
     const live = status === "live";
     const m = { v: 3, id, fecha, rival, lugar, favor: 0, contra: 0, parciales: "", jugadores: {}, nombres: {} };
-    Object.assign(m, blank(), { live, notas: note ?? "" });
-    actions.forEach(([player_id, skill, action_index, amount]) =>
-      apply(m, { kind: "action", player_id, skill, action_index, amount }),
-    );
-    Object.keys(m.jugadores).forEach((p) => (m.nombres[p] = names[p] ?? p));
-    timeline.forEach((e) => apply(m, e));
+    Object.assign(m, { sets: [], score: [0, 0], rotation: 1, serving: true, rallies: [] });
+    Object.assign(m, { live, notas: note ?? "" });
+    actions.forEach(([player, skill, index, amount]) => {
+      const counts = ((m.jugadores[player] ||= {})[skill] ||= root.Importer.ACTIONS[skill].map(() => 0));
+      counts[index] = (counts[index] || 0) + amount;
+      m.nombres[player] = names[player] ?? player;
+    });
+    replay(m, timeline);
     if (live) return m;
     // Once finished, the stored result rules: it may have been corrected by hand.
     if (m.parciales !== record.parciales || !m.sets.length) delete m.sets;
@@ -67,5 +89,5 @@
     if (m.live) out.push({ kind: "rotation", rotation: m.rotation, serving: m.serving });
     return out;
   }
-  root.Events = { apply, fromRecord, actionsOf, timelineOf };
+  root.Events = { fromRecord, actionsOf, timelineOf };
 })(window);

@@ -14,6 +14,7 @@ const CORS = {
 };
 const ACCOUNTS = {
   "staff@example.test": USER.staff,
+  "staff2@example.test": USER.staff2,
   "player@example.test": USER.player,
   "norole@example.test": USER.noRole,
 };
@@ -31,7 +32,11 @@ function where(params, values) {
   const conditions = [];
   for (const [column, text] of params) {
     if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(column)) continue;
-    const [, operator, value] = text.match(/^(eq|in)\.(.*)$/);
+    const [, operator, value] = text.match(/^(eq|in|gt)\.(.*)$/);
+    if (operator === "gt") {
+      conditions.push(`"${column}" > $${values.push(value)}`);
+      continue;
+    }
     values.push(
       operator === "in"
         ? value

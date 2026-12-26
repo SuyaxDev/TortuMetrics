@@ -99,7 +99,7 @@ Las fotos no están en las tablas, sino en un almacén privado. `players.foto` s
 | Apuntes solo para técnicos              | Tablas propias, sin permiso de lectura para los jugadores                                                |
 | Sin cuenta no se ve nada                | Los visitantes no tienen permiso sobre ninguna tabla                                                     |
 
-La web ya usa el esquema para las cuentas, la plantilla, los partidos, el directo y los apuntes. Faltan el directo entre varios y el aviso de partidos incompletos: están en el [CHANGELOG](../CHANGELOG.md).
+La web ya usa el esquema para las cuentas, la plantilla, los partidos, el directo y los apuntes. Falta el aviso de partidos incompletos: está en el [CHANGELOG](../CHANGELOG.md).
 
 **¿Cabe en el plan gratuito?** Suponiendo unas 1.000 filas por partido y 30 partidos, son 30.000 filas por temporada. En una prueba local ocuparon unos 4 MB de los 500 disponibles.
 
@@ -185,12 +185,22 @@ Al corregir un partido, solo se anulan y se sustituyen los recuentos que han cam
 
 Las tablas y los permisos son SQL normal, guardado en este repositorio. Solo las cuentas y las fotos dependen de Supabase, así que cambiar de servicio sería asumible.
 
+### 13. Varias personas anotando a la vez
+
+- **`rally`** es el número de jugada dentro del set. Dos personas que anotan el mismo punto envían el mismo número, y la web lo cuenta una vez. Si no coinciden en quién lo ganó, vale el que llegó primero y se avisa. El marcador, el saque y la rotación se calculan por orden de jugada, no de llegada, así que lo enviado tarde cae en su sitio.
+- **`rev`** es un número que sube con cada alta o cambio. Cada móvil pide solo lo posterior a lo último que vio, en lugar de volver a leer el partido entero. Lo pone la base de datos, de uno en uno por partido, para que nadie se salte un cambio.
+
+Se descartó Realtime, el aviso instantáneo de Supabase: consultar cada 2 segundos es suficiente, se recupera solo de los cortes y no nos ata más a Supabase.
+
+**A cambio:** hay más consultas durante los partidos, y los números de jugada solo coinciden si todos ven el mismo marcador.
+
 ## Límites que conviene conocer
 
 - **Las notas base no guardan historial.** Hay un valor por jugador: si se cambia, cambia también la nota de temporadas anteriores. Si queréis una base por temporada, hará falta otra tabla.
 - **Todos los técnicos pueden lo mismo.** Cualquiera puede editar, borrar partidos o cambiar roles. `created_by` indica quién anotó cada cosa, pero un técnico podría modificarlo: sirve de referencia, no de prueba.
 - **Borrar un partido borra sus acciones** y sus notas, sin papelera. Solo se recuperan desde una copia.
-- **El directo se consulta cada 10 segundos,** no al instante. La actualización inmediata llegará con el directo entre varios (T9).
+- **El directo se consulta cada 2 segundos,** no al instante.
+- **Las acciones repetidas no se detectan.** Si dos personas anotan el mismo ataque, son dos ataques. Solo los puntos del marcador se cuentan una vez.
 - **Los partidos son al mejor de cinco sets.** Otro formato obligaría a cambiar los límites.
 
 ## Cómo se ha comprobado

@@ -34,7 +34,7 @@ test.afterAll(() => db.close());
 
 test("staff reads everything", async () => {
   for (const t of [...SHARED, ...PRIVATE]) expect(await count("staff", `public.${t}`), t).toBe(1);
-  expect(await count("staff", "public.profiles")).toBe(2);
+  expect(await count("staff", "public.profiles")).toBe(3);
   expect(await count("staff", "storage.objects")).toBe(1);
 });
 
@@ -145,4 +145,24 @@ test("a wrong backup leaves everything as it was", async () => {
   const backup = { names: {}, matches: [{ match: { id: "m9" }, actions: [], timeline: [] }] };
   await expect(as("staff", "select public.restore_backup($1)", [JSON.stringify(backup)])).rejects.toThrow();
   expect(await count("staff", "public.matches")).toBe(2);
+});
+
+test("every change of an event gets a higher number", async () => {
+  const top = async () =>
+    Number((await as("staff", "select max(rev) as rev from public.match_events where match_id = 'm1'")).rows[0].rev);
+  const first = await top();
+  // The number cannot be chosen by the account.
+  await as(
+    "staff",
+    "insert into public.match_events (match_id, kind, won, set_number, rally, rev) values ('m1', 'point', true, 1, 1, 1)",
+  );
+  const second = await top();
+  expect(second).toBeGreaterThan(first);
+  await as("staff", "update public.match_events set voided_at = now() where match_id = 'm1' and kind = 'action'");
+  expect(await top()).toBeGreaterThan(second);
+  await as("staff", "update public.match_events set voided_at = null where match_id = 'm1' and kind = 'action'");
+  await expect(as("staff", "select nextval('public.match_events_rev')")).rejects.toThrow(DENIED);
+  await expect(
+    as("staff", "insert into public.match_events (match_id, kind, won, rally) values ('m1', 'point', true, 0)"),
+  ).rejects.toThrow(/check/);
 });
