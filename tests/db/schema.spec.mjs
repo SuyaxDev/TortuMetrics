@@ -91,6 +91,15 @@ test("invalid events are rejected and the author is recorded", async () => {
     /action_is_complete/,
   );
   await expect(insert("kind", "'point'")).rejects.toThrow(/point_is_complete/);
+  await expect(insert("kind, rotation", "'lineup', 1")).rejects.toThrow(/lineup_is_complete/);
+  await expect(insert("kind, rotation, lineup", "'lineup', 1, '{a,b,c,d,e}'")).rejects.toThrow(/lineup_is_complete/);
+  await expect(insert("kind, rotation, lineup", "'lineup', 1, '{a,b,c,d,e,null}'")).rejects.toThrow(
+    /lineup_is_complete/,
+  );
+  await expect(insert("kind, player_id", "'sub', 'persona-uno'")).rejects.toThrow(/sub_is_complete/);
+  await expect(insert("kind, player_id, player_out", "'sub', 'persona-uno', 'persona-uno'")).rejects.toThrow(
+    /sub_is_complete/,
+  );
   const { rows } = await as("staff", "select created_by from public.match_events");
   expect(rows).toEqual([{ created_by: USER.staff }]);
 });

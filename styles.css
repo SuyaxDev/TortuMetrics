@@ -1047,6 +1047,45 @@ dialog {
 .picker small {
   display: block;
 }
+.picker.wrap {
+  flex-wrap: wrap;
+}
+.court {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+  padding-top: 6px;
+  border-top: 3px solid var(--muted); /* the net */
+}
+.court button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
+  min-height: 52px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.court small {
+  grid-column: 1 / -1;
+}
+.court b {
+  font-size: 1.2rem;
+}
+.court span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.on-court h3,
+.on-court p,
+.on-court .court {
+  margin: 0 0 8px;
+}
+.turn strong {
+  color: var(--accent);
+}
 .acts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
@@ -1097,6 +1136,15 @@ summary {
 @media (max-width: 900px) {
   .live-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* The court stays in sight while scrolling through the actions. */
+  @media (min-height: 600px) {
+    .on-court:not(.swapping) {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 8px 12px;
+    }
   }
 }
 @media print {

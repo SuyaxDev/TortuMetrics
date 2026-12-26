@@ -80,6 +80,7 @@ test("a live match can be finished as incomplete and keeps its rallies", async (
   await page.locator("#start").getByLabel("Fecha").fill("2026-12-20");
   await page.locator("#start").getByLabel("Rival").fill("Rival A");
   await page.getByRole("button", { name: "Empezar partido" }).click();
+  await page.getByRole("button", { name: "Ahora no" }).click();
   await page.locator("#live .picker button").first().click();
   await press(page, "Saque", "Ace");
   await page.getByRole("button", { name: "Finalizar incompleto" }).click();

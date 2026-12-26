@@ -81,7 +81,7 @@ Usa un partido inventado, con rival `PRUEBA`, y bórralo al final. Descarga ante
 - [ ] Entra, cambia la contraseña y vuelve a entrar con la nueva.
 - [ ] En **Jugadores → Cuentas**, copia la invitación, crea con ella la cuenta de un jugador y comprueba que aparece en la lista.
 - [ ] En **Jugadores** está la plantilla real. Pon una foto, una nota base y un apunte.
-- [ ] En **Partidos**, empieza un partido en directo contra `PRUEBA`.
+- [ ] En **Partidos**, empieza un partido en directo contra `PRUEBA` y elige a los 6 en pista. Comprueba que rotan bien al recuperar el saque, y haz un cambio.
 
 **Con otra cuenta de técnico, en el móvil B:**
 

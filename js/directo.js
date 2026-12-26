@@ -41,8 +41,11 @@
       ),
       { tabIndex: 0 },
     );
+  const SKIPPED = "radar-equipo:sin-alineacion"; // match, and set, in which this person did not want to choose the six
   let selected = null,
-    openId = null;
+    openId = null,
+    draft = null, // lineup being chosen: { set, zones, setter, asked }. asked = opened with a button
+    swap = null; // substitution being made: { out }
 
   // Filas del resumen: una por jugador con alguna acción.
   function summary(m) {
@@ -69,13 +72,14 @@
       A = root.Importer.ACTIONS;
     if (!readOnly && openId !== match.id) {
       openId = match.id;
-      selected = null;
+      selected = draft = swap = null;
     }
     const change = (...events) => {
       document.activeElement?.blur(); // some phones keep the focus in the notes
       ctx.log(...events);
     };
     const current = players.find((p) => p.id === selected);
+    const name = (id) => players.find((p) => p.id === id)?.nombre ?? match.nombres?.[id] ?? id;
     const [a, b] = match.score || [0, 0],
       sets = match.sets || [],
       over = Math.max(match.favor, match.contra) >= 3; // best of five
@@ -137,6 +141,7 @@
       btn(text, match.serving === value ? "solid" : "plain", () =>
         change({ kind: "rotation", rotation: match.rotation, serving: value }),
       );
+    const serveButtons = () => [serve("Sacamos nosotros", true), serve("Saca el rival", false)];
     const rotation = h(
       "section",
       "panel",
@@ -152,27 +157,218 @@
           btn("›", "plain", () => rotate(1)),
         ),
       ),
-      h("div", "row", serve("Sacamos nosotros", true), serve("Saca el rival", false)),
+      h("div", "row", serveButtons()),
     );
 
-    if (!current) selected = null;
-    const picker = h(
-      "section",
-      "panel",
-      h("h3", "", "1 · Elige jugador"),
+    const redraw = () => render(box, match, ctx);
+    // The court is no longer fixed on the screen in these steps: go to it.
+    const redrawThere = () => {
+      redraw();
+      box.querySelector(".on-court")?.scrollIntoView();
+    };
+    const player = (id) => players.find((p) => p.id === id);
+    const is = (p, position) => root.Data.norm(p?.posicion ?? "").startsWith(position);
+    // Two players with the same first name also need the surname.
+    const short = (id) => {
+      const [first, last] = name(id).split(" ");
+      return last && players.some((p) => p.id !== id && p.nombre.split(" ")[0] === first)
+        ? `${first} ${last[0]}.`
+        : first;
+    };
+    const chip = (p, on, fn) => {
+      const b = btn("", on ? "solid" : "plain", fn);
+      b.setAttribute("aria-pressed", on);
+      b.append(h("b", "", String(p.dorsal || "–")), ` ${p.nombre}`, h("small", "", p.posicion));
+      return b;
+    };
+    // The court as seen from the bench: the net is at the top.
+    const court = (inZones, on, fn, serving) =>
       h(
         "div",
-        "picker",
-        players.map((p) => {
-          const chip = btn("", p.id === selected ? "solid" : "plain", () => {
-            selected = p.id;
-            render(box, match, ctx);
-          });
-          chip.append(h("b", "", String(p.dorsal || "–")), ` ${p.nombre}`, h("small", "", p.posicion));
-          return chip;
+        "court",
+        [4, 3, 2, 5, 6, 1].map((zone) => {
+          const id = inZones[zone - 1];
+          const b = btn("", id && on(id) ? "solid" : "plain", () => fn(id, zone));
+          b.append(
+            h("small", "", `Z${zone}${zone === 1 && serving ? " · Saca" : ""}`),
+            h("b", "", id ? String(player(id)?.dorsal || "–") : "+"),
+            h("span", "", id ? short(id) : "Libre"),
+          );
+          b.title = id ? name(id) : "";
+          b.setAttribute("aria-pressed", Boolean(id && on(id)));
+          return b;
         }),
-      ),
-    );
+      );
+
+    const setNumber = sets.length + 1,
+      hasCourt = Boolean(match.lineup) && !later;
+    const skipKey = `${match.id} ${match.lineup ? setNumber : ""}`;
+    const chosen = match.starters?.set === setNumber; // the lineup of this set is already known
+    if (draft && (later || over || draft.set !== setNumber || (chosen && !draft.asked))) draft = null;
+    const begin = (inZones, asked) => {
+      draft = { set: setNumber, asked, zones: inZones.map((id) => (player(id) ? id : null)), setter: null };
+    };
+    // At the start of each set, with the ones who started the last one.
+    if (!draft && !later && !over && !chosen && match.rally === 1 && sessionStorage.getItem(SKIPPED) !== skipKey)
+      begin(match.starters?.zones ?? Array(6).fill(null));
+    const onCourt = hasCourt ? root.Events.zones(match.lineup, match.rotation) : [];
+    // The libero comes in and out all the time, so they can be chosen without a substitution.
+    const liberos = hasCourt ? players.filter((p) => is(p, "libero") && !onCourt.includes(p.id)) : [];
+    if (!current || (hasCourt && !onCourt.includes(selected) && !liberos.includes(current))) selected = null;
+    if (!hasCourt || (swap?.out && !onCourt.includes(swap.out))) swap = null;
+
+    function lineupPanel() {
+      const { zones } = draft,
+        missing = zones.filter((id) => !id).length;
+      const inside = zones.filter(Boolean);
+      const setter = inside.includes(draft.setter)
+        ? draft.setter
+        : (inside.find((id) => is(player(id), "colocador")) ?? inside[0]);
+      const choice = h(
+        "select",
+        "",
+        inside.map((id) => new Option(name(id), id, false, id === setter)),
+      );
+      choice.onchange = () => (draft.setter = choice.value);
+      const put = (zone, id) => {
+        zones[zone - 1] = id;
+        redraw();
+      };
+      return h(
+        "section",
+        "panel on-court swapping",
+        h("h3", "", draft.asked ? "¿Quién está en pista?" : `¿Quién empieza el set ${setNumber}?`),
+        h("p", "hint", "Toca a los 6 por orden de zona, empezando por la 1. Toca una zona para vaciarla."),
+        court(
+          zones,
+          () => true,
+          (id, zone) => id && put(zone, null),
+        ),
+        h(
+          "div",
+          "picker wrap",
+          players
+            .filter((p) => !zones.includes(p.id))
+            .map((p) => {
+              const b = chip(p, false, () => put(zones.indexOf(null) + 1, p.id));
+              b.disabled = !missing;
+              return b;
+            }),
+        ),
+        missing ? null : h("label", "", "Colocador (marca la rotación) ", choice),
+        h("div", "row", serveButtons()),
+        h(
+          "div",
+          "row",
+          Object.assign(
+            btn(missing ? `Faltan ${missing}` : "Guardar los 6", "solid", () => {
+              const rotation = zones.indexOf(choice.value) + 1;
+              const event = { kind: "lineup", rotation, lineup: root.Events.lineupOf(zones, rotation) };
+              draft = null;
+              change(event);
+            }),
+            { disabled: missing > 0 },
+          ),
+          btn("Ahora no", "plain", () => {
+            draft = null;
+            sessionStorage.setItem(SKIPPED, skipKey);
+            redraw();
+          }),
+        ),
+      );
+    }
+
+    function courtPanel() {
+      const last = match.rallies.at(-1);
+      const rotated = last?.set === setNumber && last.won && !last.serving;
+      const pick = (id) => {
+        if (swap) swap.out = id;
+        else selected = id;
+        redraw();
+      };
+      const enter = (p) => {
+        const out = swap.out;
+        swap = null;
+        if (selected === out) selected = p.id;
+        change({ kind: "sub", player_id: p.id, player_out: out });
+      };
+      return h(
+        "section",
+        `panel on-court ${swap ? "swapping" : ""}`,
+        h(
+          "div",
+          "bar",
+          h("h3", "", swap ? "Cambio" : "1 · Elige jugador"),
+          h(
+            "div",
+            "row",
+            btn(swap ? "Cancelar" : "Cambio", "plain", () => {
+              swap = swap ? null : { out: null };
+              redrawThere();
+            }),
+            swap
+              ? null
+              : btn("Corregir pista", "plain", () => {
+                  begin(onCourt, true);
+                  draft.setter = match.lineup[0];
+                  redrawThere();
+                }),
+          ),
+        ),
+        swap
+          ? h("p", "live-alert", swap.out ? `Sale ${name(swap.out)}. ¿Quién entra?` : "¿Quién sale?")
+          : h(
+              "p",
+              "turn",
+              rotated ? h("strong", "", "↻ Hemos rotado · ") : null,
+              `R${match.rotation} · `,
+              match.serving ? `Saca ${name(onCourt[0])}` : "Saca el rival",
+            ),
+        court(onCourt, (id) => id === (swap ? swap.out : selected), pick, match.serving),
+        swap || !liberos.length
+          ? null
+          : h(
+              "div",
+              "picker",
+              liberos.map((p) => chip(p, p.id === selected, () => pick(p.id))),
+            ),
+        swap?.out
+          ? h(
+              "div",
+              "picker wrap",
+              players.filter((p) => !onCourt.includes(p.id)).map((p) => chip(p, false, () => enter(p))),
+            )
+          : null,
+      );
+    }
+
+    // Without a lineup, or in a finished match: the whole squad.
+    const everyone = () =>
+      h(
+        "section",
+        "panel",
+        h(
+          "div",
+          "bar",
+          h("h3", "", "1 · Elige jugador"),
+          later || over
+            ? null
+            : btn("Elegir los 6 en pista", "plain", () => {
+                begin(Array(6).fill(null), true);
+                redraw();
+              }),
+        ),
+        h(
+          "div",
+          "picker",
+          players.map((p) =>
+            chip(p, p.id === selected, () => {
+              selected = p.id;
+              redraw();
+            }),
+          ),
+        ),
+      );
 
     // Undo only affects what this account has logged; the list below can cancel anything.
     const own = ctx.entries?.findLast((e) => e.mine);
@@ -220,7 +416,6 @@
     const rows = summary(match),
       total = (k) => rows.reduce((x, r) => [x[0] + (r[6][k]?.[0] || 0), x[1] + sum(r[6][k])], [0, 0]);
     const rec = rows.reduce((x, r) => x + (r[6].recepcion?.[0] || 0) + (r[6].recepcion?.[1] || 0), 0);
-    const name = (id) => players.find((p) => p.id === id)?.nombre ?? match.nombres?.[id] ?? id;
     const note = (id) => root.Ratings.match(id, match)?.toFixed(1).replace(".", ",") ?? "—";
     const HEAD = ["Jugador", "Pts", "Saq", "Atq", "Rec+", "Blq", "Val"];
     const lines = rows.map((r) => [name(r[0]), ...r.slice(1, 6), note(r[0])]);
@@ -394,6 +589,8 @@
       if (e.kind === "action") return `${name(e.player_id)} · ${labels[e.skill]}: ${A[e.skill][e.action_index][0]}`;
       if (e.kind === "point") return e.won ? "Punto nuestro" : "Punto del rival";
       if (e.kind === "set_end") return `Fin del set ${e.set_number}`;
+      if (e.kind === "sub") return `Cambio: entra ${name(e.player_id)} por ${name(e.player_out)}`;
+      if (e.kind === "lineup") return `En pista: ${e.lineup.map(short).join(", ")}`;
       return `Corrección: R${e.rotation}, ${e.serving ? "sacamos nosotros" : "saca el rival"}`;
     };
     const labels = Object.fromEntries(stats.map((s) => [s.key, s.label]));
@@ -428,13 +625,21 @@
         waiting,
         h("p", "hint", "Lo que anotes aquí no cambia el marcador. Para corregir el resultado, usa Editar."),
       );
+    const scrolled = box.querySelector(".picker")?.scrollLeft ?? 0;
     box.replaceChildren(
       head,
       later ? missing() : board,
       h(
         "div",
         "live-grid",
-        h("div", "column no-print", later ? null : rotation, picker, actions, recent),
+        h(
+          "div",
+          "column no-print",
+          later || draft ? null : rotation,
+          draft ? lineupPanel() : hasCourt ? courtPanel() : everyone(),
+          actions,
+          recent,
+        ),
         h(
           "div",
           "column",
@@ -444,6 +649,9 @@
         ),
       ),
     );
+    // The list stays where it was after each tap.
+    const list = box.querySelector(".picker");
+    if (list) list.scrollLeft = scrolled;
   }
   root.Live = { render };
 })(window);

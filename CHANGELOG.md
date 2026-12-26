@@ -47,9 +47,10 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Hecha                                                                      |
 | T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Publicada; falta probar un partido con dos móviles                         |
 | T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
-| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Hecha; falta configurar el correo en Supabase                              |
+| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Hecha                                                                      |
 | T15 | Crear la cuenta con el código del equipo y cambiar roles desde la web                                                         | T5, T14    | Hecha                                                                      |
 | T16 | Tarjeta del MVP de la semana para historias de Instagram                                                                      | T11        | Hecha; falta probar «Compartir» en móviles reales                          |
+| T17 | Los 6 en pista, con rotación automática y cambios                                                                             | T9         | Hecha; falta ejecutar la quinta migración y probarla en un partido real    |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -96,6 +97,7 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Los 6 en pista (T17): se eligen al empezar cada set, rotan solos, con botón de cambio y el líbero siempre a mano. En el móvil, la pista queda fija arriba. Probado con dos anotadores a la vez y datos ficticios, y con la copia de seguridad. **Falta ejecutar en Supabase** `20261229000000_lineups.sql`, antes de fusionar.
 - Tarjeta del MVP de la semana (T16): la abre cualquiera desde la portada, suma los partidos de la semana y destaca la valoración. Los textos quedan dentro de la zona que Instagram no tapa, también en la tarjeta de un partido. Sin probar en móviles reales.
 - Registro desde la web (T15): con el enlace de invitación se entra como jugador, y sin el código no se ve nada. En «Cuentas», el cuerpo técnico cambia roles, quita accesos y renueva el código.
 - Cuarta migración, `20261228000000_self_registration.sql`: ejecutada en Supabase. El equipo ha probado la invitación con una cuenta real. Comprobado en local que las copias siguen funcionando con ella.
