@@ -84,6 +84,7 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 | `js/adjustments.js` | `Adjustments` | Ajustes manuales cargados                                                                                |
 | `js/livelog.js`     | `LiveLog`     | Directo entre varios: enviar, recibir y conservar lo pendiente                                           |
 | `js/login.js`       | `Auth`        | Pantalla de acceso y rol de la cuenta                                                                    |
+| `js/cuentas.js`     | `Accounts`    | Roles y enlace de invitación, para el cuerpo técnico                                                     |
 | `js/vistas.js`      | `Views`       | Portada, MVP de la semana, ficha y temporadas                                                            |
 | `js/directo.js`     | `Live`        | Anotación en directo y vista de solo lectura de un partido                                               |
 | `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP para stories, dibujada en un canvas                                                       |
@@ -159,6 +160,7 @@ Los jugadores serán personas reales.
 
 - **El repositorio de GitHub es público. Nunca subas** nombres, fotos, notas ni copias reales. `data/` solo lleva datos ficticios. La plantilla real se importa desde un CSV guardado fuera de esta carpeta.
 - **Sin cuenta** no se ve nada, tampoco el directo.
+- **Registro:** abierto, pero sin el código del equipo una cuenta no ve nada. No des nunca un rol solo por registrarse: la web es pública.
 - **Técnicos:** leen y editan todo. **Jugadores:** leen los datos de todo el equipo y no editan.
 - **Apuntes y notas tácticas de los partidos:** solo los ve el cuerpo técnico. Van en tablas propias y el permiso lo aplica la base de datos (RLS). Ocultarlos en la interfaz no basta.
 - `Auth.isAdmin()` solo decide qué botones se ven. Quien protege los datos es la base de datos.

@@ -8,23 +8,23 @@ Entrevista inicial del 25/12/2026, revisada el 26/12/2026 al recibir una versió
 
 **Primera versión publicada: enero de 2027, con todo lo que aparece en esta tabla.**
 
-| Tema                 | Decisión                                                                                                                                                                      |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Arquitectura         | HTML/CSS/JS sin build, desplegado en Vercel                                                                                                                                   |
-| Datos                | Supabase. Sin cuenta no se ve nada, tampoco el directo                                                                                                                        |
-| Usuarios             | El cuerpo técnico edita. Los jugadores ven los datos de todo el equipo, sin editar                                                                                            |
-| Apuntes              | Sección sobre los jugadores, visible solo para el cuerpo técnico. El campo `nota` actual pasa a ser el primer apunte. Las notas tácticas de los partidos también son privadas |
-| Privacidad           | Jugadores reales y adultos. Ningún dato real en el repositorio                                                                                                                |
-| Nota del jugador     | Nota base de 0 a 100 por fundamento, que sube o baja con los partidos y con ajustes manuales. La global aplica los pesos de su posición                                       |
-| Entrenamientos       | Ajuste manual de la nota de un fundamento, con motivo. No se anotan acciones                                                                                                  |
-| MVP de la semana     | Solo cuenta el rendimiento en los partidos de esa semana, aunque la nota general del jugador sea inferior a la de otros                                                       |
-| Partidos             | Una fila por jugador y parciales de cada set                                                                                                                                  |
-| Anotación            | En directo o con Excel. Varias personas a la vez en el mismo partido, y también en diferido, para completar o corregir después                                                |
-| Partidos incompletos | Aviso en la portada mientras falte información. Las notas se actualizan con lo recogido hasta ese momento                                                                     |
-| Diseño               | Tema oscuro. Las capturas de NetStats sirven de inspiración; el diseño, el nombre y la tarjeta de MVP serán propios del club                                                  |
-| Trabajo en equipo    | GitHub, una rama y un PR revisado por tarea. Sin responsables fijos; tareas divididas para trabajar en paralelo                                                               |
-| Idioma               | Código y commits en inglés. Interfaz, documentación y claves de datos en español                                                                                              |
-| Herramientas         | Playwright, ESLint, Prettier, Live Server, GitHub Pull Requests, Markdown + Mermaid y Lighthouse                                                                              |
+| Tema                 | Decisión                                                                                                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arquitectura         | HTML/CSS/JS sin build, desplegado en Vercel                                                                                                                                                                     |
+| Datos                | Supabase. Sin cuenta no se ve nada, tampoco el directo                                                                                                                                                          |
+| Usuarios             | El cuerpo técnico edita. Los jugadores ven los datos de todo el equipo, sin editar. Desde el 26/12/2026, cada persona crea su cuenta con el código del equipo y entra como jugador; un técnico cambia los roles |
+| Apuntes              | Sección sobre los jugadores, visible solo para el cuerpo técnico. El campo `nota` actual pasa a ser el primer apunte. Las notas tácticas de los partidos también son privadas                                   |
+| Privacidad           | Jugadores reales y adultos. Ningún dato real en el repositorio                                                                                                                                                  |
+| Nota del jugador     | Nota base de 0 a 100 por fundamento, que sube o baja con los partidos y con ajustes manuales. La global aplica los pesos de su posición                                                                         |
+| Entrenamientos       | Ajuste manual de la nota de un fundamento, con motivo. No se anotan acciones                                                                                                                                    |
+| MVP de la semana     | Solo cuenta el rendimiento en los partidos de esa semana, aunque la nota general del jugador sea inferior a la de otros                                                                                         |
+| Partidos             | Una fila por jugador y parciales de cada set                                                                                                                                                                    |
+| Anotación            | En directo o con Excel. Varias personas a la vez en el mismo partido, y también en diferido, para completar o corregir después                                                                                  |
+| Partidos incompletos | Aviso en la portada mientras falte información. Las notas se actualizan con lo recogido hasta ese momento                                                                                                       |
+| Diseño               | Tema oscuro. Las capturas de NetStats sirven de inspiración; el diseño, el nombre y la tarjeta de MVP serán propios del club                                                                                    |
+| Trabajo en equipo    | GitHub, una rama y un PR revisado por tarea. Sin responsables fijos; tareas divididas para trabajar en paralelo                                                                                                 |
+| Idioma               | Código y commits en inglés. Interfaz, documentación y claves de datos en español                                                                                                                                |
+| Herramientas         | Playwright, ESLint, Prettier, Live Server, GitHub Pull Requests, Markdown + Mermaid y Lighthouse                                                                                                                |
 
 ## Qué falta por hacer
 
@@ -48,6 +48,7 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Preparada; falta publicarla y probar cada rol                              |
 | T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
 | T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Hecha; falta configurar el correo en Supabase                              |
+| T15 | Crear la cuenta con el código del equipo y cambiar roles desde la web                                                         | T5, T14    | Hecha; falta ejecutar la cuarta migración y abrir el registro              |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -81,7 +82,8 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 - Si alguien sin conexión se salta un punto, sus puntos siguientes no coincidirán con los de los demás y habrá que corregir el marcador.
 - Sin conexión se puede seguir anotando, pero no abrir la web. Lo pendiente se envía al volver a abrirla con conexión, en el mismo navegador y con la misma cuenta.
 - Lo que no es el directo no se guarda sin conexión; la web avisa.
-- Las cuentas y los roles se crean desde el panel de Supabase.
+- Quien tenga el enlace de invitación puede entrar como jugador. Si se filtra, hay que cambiar el código.
+- Solo hay un nivel de cuerpo técnico: todos pueden editar, leer apuntes y cambiar roles.
 - Para recuperar una contraseña olvidada hace falta configurar un correo propio en Supabase.
 - «Descargar copia» no incluye las fotos ni las cuentas. Las copias automáticas sí (T13).
 - Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
@@ -93,6 +95,9 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Registro desde la web (T15): con el enlace de invitación se entra como jugador, y sin el código no se ve nada. En «Cuentas», el cuerpo técnico cambia roles, quita accesos y renueva el código.
+- Cuarta migración, `20261228000000_self_registration.sql`: **falta ejecutarla en Supabase**. Comprobado en local que las copias siguen funcionando con ella.
+- Publicada la web en Vercel (T10). Comprobado que sirve la última versión, que las cabeceras de seguridad están activas y que un visitante no lee ninguna tabla. Falta probar cada rol con móviles reales.
 - Partidos incompletos (T12): aviso en la portada, y se completan después entre varios sin cambiar el marcador. Corregir un partido en el formulario conserva lo que otra persona haya anotado mientras tanto.
 - Contraseñas (T14): se pueden cambiar desde la web y recuperar con un enlace por correo. Probado con un Supabase simulado, sin enviar correos reales.
 - Preparada la publicación en Vercel (T10): `vercel.json` con cabeceras de seguridad, y guía `docs/puesta-en-marcha.md` con cuentas, correo, pruebas y copias.

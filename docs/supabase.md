@@ -19,19 +19,20 @@ Los dos entran como administrador y **se saltan los permisos**. Lo que veas ahí
 
 ## Puesta en marcha
 
-### 1. Cerrar el registro
+### 1. Cerrar el registro mientras se prepara
 
-En **Authentication**, dentro de los ajustes de inicio de sesión, desactiva **Allow new users to sign up** y guarda.
+En **Authentication**, dentro de los ajustes de inicio de sesión, desactiva **Allow new users to sign up** y guarda. Se vuelve a activar al [invitar al equipo](puesta-en-marcha.md#4-crear-las-cuentas), con todas las migraciones ejecutadas.
 
 ### 2. Crear las tablas
 
 Los archivos están en `supabase/migrations/`. Hay que ejecutarlos **todos, de uno en uno y por orden de nombre**:
 
-| Archivo                              | Qué hace                                            |
-| ------------------------------------ | --------------------------------------------------- |
-| `20261226000000_initial_schema.sql`  | Crea las tablas y los permisos                      |
-| `20261226120000_shared_data.sql`     | Añade lo que usa la web para leer y guardar         |
-| `20261227000000_several_loggers.sql` | Permite que varias personas anoten el mismo partido |
+| Archivo                                | Qué hace                                                                    |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `20261226000000_initial_schema.sql`    | Crea las tablas y los permisos                                              |
+| `20261226120000_shared_data.sql`       | Añade lo que usa la web para leer y guardar                                 |
+| `20261227000000_several_loggers.sql`   | Permite que varias personas anoten el mismo partido                         |
+| `20261228000000_self_registration.sql` | Permite crear cuentas con el código del equipo y cambiar roles desde la web |
 
 1. Abre el archivo y copia todo su contenido.
 2. En **SQL Editor**, crea una consulta nueva, pégalo y pulsa **Run**. Si avisa de que la consulta es delicada, es normal: cambia permisos.
@@ -57,7 +58,7 @@ Cada archivo se ejecuta una sola vez. Si repites uno, dará un error de que algo
    from public.profiles p join auth.users u on u.id = p.user_id;
    ```
 
-Para añadir al resto del equipo, sigue [Crear las cuentas](puesta-en-marcha.md#4-crear-las-cuentas). Una cuenta sin rol puede iniciar sesión, pero no ve nada.
+Solo hace falta para la primera cuenta. El resto del equipo crea la suya con una [invitación](puesta-en-marcha.md#4-crear-las-cuentas). Una cuenta sin rol puede iniciar sesión, pero no ve nada.
 
 ### 4. Entrar y cargar la plantilla
 
@@ -69,12 +70,7 @@ Desde ese momento los datos son **los mismos para todo el equipo**: lo que borre
 
 ## Tareas habituales
 
-**Cambiar el rol de alguien:**
-
-```sql
-update public.profiles set role = 'player'
-where user_id = (select id from auth.users where email = 'persona@correo.com');
-```
+**Cambiar el rol de alguien o quitarle el acceso:** en la web, **Jugadores → Cuentas**. Nadie puede cambiar su propio rol, así que siempre queda algún técnico.
 
 **Cambiar el nombre que firma los apuntes:**
 
@@ -83,7 +79,7 @@ update public.profiles set display_name = 'Nombre'
 where user_id = (select id from auth.users where email = 'persona@correo.com');
 ```
 
-**Quitar el acceso:** borra al usuario en **Authentication → Users**. Los partidos que anotó se conservan.
+**Borrar una cuenta del todo:** bórrala en **Authentication → Users**. Los partidos que anotó se conservan. Si esa persona no debe volver, usa **Sin acceso** en lugar de borrarla: con el código podría crear otra.
 
 **Cambiar la contraseña:** cada persona puede hacerlo en la web, con el botón **Contraseña**. Si la ha olvidado, con **He olvidado mi contraseña**, siempre que esté [configurado el correo](puesta-en-marcha.md#3-configurar-el-correo).
 
@@ -111,12 +107,14 @@ Cada persona entra con su propia cuenta de técnico. Una empieza el partido y a 
 
 Cada tabla tiene activada la seguridad por filas (RLS): la base de datos comprueba quién pregunta antes de devolver nada, aunque alguien se salte la web.
 
-| Tabla                                               | Técnico     | Jugador        | Sin rol o sin cuenta |
-| --------------------------------------------------- | ----------- | -------------- | -------------------- |
-| `players`, `matches`, `match_events`, `adjustments` | Lee y edita | Lee            | Nada                 |
-| `adjustment_reasons`, `player_notes`, `match_notes` | Lee y edita | Nada           | Nada                 |
-| `profiles`                                          | Lee y edita | Solo su perfil | Nada                 |
-| Fotos (`photos`)                                    | Ve y edita  | Ve             | Nada                 |
+| Tabla                                               | Técnico (`staff`) | Jugador (`player`) | Sin rol, sin acceso (`blocked`) o sin cuenta |
+| --------------------------------------------------- | ----------------- | ------------------ | -------------------------------------------- |
+| `players`, `matches`, `match_events`, `adjustments` | Lee y edita       | Lee                | Nada                                         |
+| `adjustment_reasons`, `player_notes`, `match_notes` | Lee y edita       | Nada               | Nada                                         |
+| `profiles`                                          | Lee y edita       | Solo su perfil     | Nada                                         |
+| Fotos (`photos`)                                    | Ve y edita        | Ve                 | Nada                                         |
+
+Entrenadores, ayudantes y demás cuerpo técnico comparten el rol `staff`: no hay niveles entre ellos.
 
 Si creas una tabla a mano, activa RLS y dale permisos antes de guardar datos en ella.
 

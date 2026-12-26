@@ -30,6 +30,7 @@
           <input id="file" type="file" accept=".csv,.xlsx,.xls" />
         </label>
         <button id="export" class="btn" type="button">Descargar plantilla CSV</button>
+        <button id="open-accounts" class="btn" type="button">Cuentas</button>
       </div>
     </header>
 
@@ -41,8 +42,25 @@
         <label>Correo <input name="correo" type="email" autocomplete="username" required /></label>
         <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required /></label>
         <button class="solid">Entrar</button>
+        <button id="signup" type="button" class="plain">Crear cuenta</button>
         <button id="forgot" type="button" class="plain">He olvidado mi contraseña</button>
       </form>
+      <form id="signup-form" class="panel" hidden>
+        <h2>Crear cuenta</h2>
+        <label>Nombre y apellido <input name="nombre" autocomplete="name" maxlength="60" required /></label>
+        <label>Tu correo <input name="correo" type="email" autocomplete="username" required /></label>
+        <label
+          >Elige una contraseña <input name="clave" type="password" autocomplete="new-password" minlength="10" required
+        /></label>
+        <p class="hint">Mínimo 10 caracteres. No uses la de otra web.</p>
+        <label>Código del equipo <input name="codigo" autocomplete="off" required /></label>
+        <button class="solid">Crear mi cuenta</button>
+        <button id="signup-back" type="button" class="plain">Ya tengo cuenta</button>
+      </form>
+      <p id="signup-sent" class="panel" role="status" hidden>
+        Te hemos enviado un correo. Ábrelo y pulsa el enlace para confirmar tu cuenta. Mira también en el correo no
+        deseado. Si ya tenías cuenta, entra o recupera tu contraseña.
+      </p>
       <form id="forgot-form" class="panel" hidden>
         <h2>Recuperar el acceso</h2>
         <p>Te enviaremos un correo con un enlace para elegir otra contraseña.</p>
@@ -56,7 +74,16 @@
       <p id="login-error" role="alert" hidden></p>
       <section id="no-role" class="panel" hidden>
         <h2>Tu cuenta todavía no tiene acceso</h2>
-        <p>Pide al cuerpo técnico que te asigne un rol y vuelve a cargar la página.</p>
+        <p>Escribe el código del equipo. Si no lo tienes, pídeselo al cuerpo técnico.</p>
+        <form id="join-form">
+          <label>Nombre y apellido <input name="nombre" autocomplete="name" maxlength="60" required /></label>
+          <label>Código del equipo <input name="codigo" autocomplete="off" required /></label>
+          <button class="solid">Unirme al equipo</button>
+        </form>
+      </section>
+      <section id="blocked" class="panel" hidden>
+        <h2>Tu cuenta no tiene acceso</h2>
+        <p>Si crees que es un error, habla con el cuerpo técnico.</p>
       </section>
     </main>
 
@@ -188,6 +215,7 @@
     <script src="js/cloud.js"></script>
     <script src="js/livelog.js"></script>
     <script src="js/login.js"></script>
+    <script src="js/cuentas.js"></script>
     <script src="js/adjustments.js"></script>
     <script src="js/vistas.js"></script>
     <script src="js/tarjeta.js"></script>
