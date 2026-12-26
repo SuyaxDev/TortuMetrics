@@ -353,7 +353,23 @@
         ),
       );
       top.querySelector("a").href = "#partidos";
-      return box.replaceChildren(top, view, resume, fundamentals, ...(match.rallies?.length ? [rotations] : []));
+      // Tactical notes of a finished match. ctx.saveNote only exists for the staff.
+      let tactics = null;
+      if (ctx.saveNote) {
+        notes.onchange = null;
+        notes.setAttribute("aria-label", "Notas tácticas");
+        tactics = h(
+          "section",
+          "panel admin-only no-print notes",
+          h("h3", "", "Notas tácticas"),
+          h("p", "hint", "Solo las ve el cuerpo técnico."),
+          notes,
+          btn("Guardar notas", "solid", () => ctx.saveNote(notes.value.trim())),
+        );
+      }
+      return box.replaceChildren(
+        ...[top, view, resume, fundamentals, match.rallies?.length ? rotations : null, tactics].filter(Boolean),
+      );
     }
     const head = h(
       "header",

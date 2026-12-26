@@ -597,6 +597,26 @@ body:not(.admin) .admin-only {
   justify-items: start;
   margin-bottom: 24px;
 }
+.notes form,
+.notes {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.notes textarea,
+.notes form,
+.private-note {
+  width: 100%;
+}
+.private-note {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.private-note p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .staff .fields {
   width: 100%;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

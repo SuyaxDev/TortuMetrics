@@ -62,7 +62,7 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 ## Estado y destino
 
 - **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo para un anotador y tarjeta MVP.
-- **Acordado, aún sin construir:** apuntes privados, directo entre varias personas, partidos incompletos y publicación en Vercel.
+- **Acordado, aún sin construir:** directo entre varias personas, partidos incompletos y publicación en Vercel.
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
@@ -159,7 +159,7 @@ Los jugadores serán personas reales.
 - `Auth.isAdmin()` solo decide qué botones se ven. Quien protege los datos es la base de datos.
 - Las capturas de referencia contienen nombres reales y pertenecen a otra aplicación. No las subas ni copies su marca.
 - El motivo de los ajustes por entrenamiento también es privado; los jugadores solo ven su efecto en la nota.
-- La columna `nota` del CSV se guarda como apunte privado. No debe llegar a la ficha ni a respuestas que reciban los jugadores.
+- La columna `nota` del CSV se guarda como apunte privado (`player_notes`). Los apuntes no van dentro del jugador: así no se cuelan en copias, CSV o vistas de otros.
 - En el navegador solo puede ir la clave pública de Supabase, nunca la `service_role`.
 - Toda tabla nueva se crea con RLS activado y con una prueba como jugador, sin rol y sin sesión en `tests/db/`.
 - No edites una migración ya ejecutada: crea otra.

@@ -6,6 +6,7 @@
   let stats,
     everyone = [], // also the ones who left the squad
     players = [],
+    notes = [], // private notes; empty for the players
     selected = null; // player id
 
   const make = (tag, cls, content) => {
@@ -81,6 +82,10 @@
       photo: (file) => savePhoto(player, file),
       base: (values) => save(() => window.Cloud.savePlayer(player.id, values), "Notas base guardadas."),
       adjust: (item) => save(() => window.Cloud.addAdjustment(item), "Ajuste guardado."),
+      notes: notes.filter((n) => n.player === player.id),
+      addNote: (text) => save(() => window.Cloud.addNote(player.id, text), "Apunte guardado."),
+      editNote: (id, text) => save(() => window.Cloud.editNote(id, text), "Apunte cambiado."),
+      removeNote: (id) => confirm("¿Borrar este apunte?") && save(() => window.Cloud.removeNote(id), "Apunte borrado."),
       unadjust: (id) => save(() => window.Cloud.removeAdjustment(id), "Ajuste quitado."),
     });
   }
@@ -122,6 +127,7 @@
     const squadChanged = list !== JSON.stringify(players.map((p) => [p.id, p.nombre]));
     everyone = data.everyone;
     players = data.players;
+    notes = data.notes;
     window.Adjustments.set(data.adjustments);
     if (!players.some((p) => p.id === selected)) selected = players[0]?.id ?? null;
     const typing = background && $("detail").contains(document.activeElement);

@@ -42,7 +42,7 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                           | T3, T4     | Hecha y en uso; falta probar con una cuenta de jugador en el proyecto real |
 | T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                         |
 | T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                     |
-| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Pendiente                                                                  |
+| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Hecha                                                                      |
 | T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                                                  |
 | T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                  |
 | T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Pendiente                                                                  |
@@ -81,13 +81,16 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 - «Descargar copia» no incluye las fotos ni las cuentas. Las copias automáticas sí (T13).
 - «Deshacer» deja de estar disponible al recargar la página (T9).
 - Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
-- Los apuntes se guardan al importar la columna `nota`, pero la web aún no los muestra (T8).
+- «Descargar copia» no incluye los apuntes sobre jugadores. Las copias automáticas sí.
+- Cualquier técnico puede cambiar o borrar los apuntes de otro.
 - Para renombrar a un jugador hay que usar la plantilla CSV descargada, que incluye la columna `id`. Sin ella, un nombre distinto cuenta como otro jugador.
 
 ## Qué se ha hecho
 
 ### 26/12/2026: revisión del alcance
 
+- Apuntes privados en la ficha del jugador (T8): añadir, editar y borrar, con fecha y autor. Los comentarios importados de la columna `nota` aparecen ahí.
+- Las notas tácticas se pueden leer y cambiar también con el partido terminado.
 - Puestas en marcha las copias automáticas (T13). La primera, con los datos reales, terminó bien. Cada noche se copian datos, cuentas y fotos, y cada copia se comprueba recuperándola en una base de datos temporal. Están en un repositorio privado aparte, `tortu-copias`.
 - Ejecutada la segunda migración en el proyecto de Supabase. Comprobado que un visitante no puede leer ni guardar nada.
 - Conectada la web a Supabase (T5): acceso con correo y contraseña, permisos según el rol, y plantilla, partidos, ajustes y fotos compartidos. Desaparece `admin`/`admin`.

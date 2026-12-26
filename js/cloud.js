@@ -79,10 +79,13 @@
   }
 
   async function load() {
-    const [rows, adjustments, reasons] = await Promise.all([
+    // Reasons and notes come back empty for the players: the database hides them.
+    const [rows, adjustments, reasons, notes, profiles] = await Promise.all([
       all("players", "id"),
       all("adjustments", "id"),
       all("adjustment_reasons", "adjustment_id"),
+      all("player_notes", "id"),
+      all("profiles", "user_id"),
     ]);
     names = Object.fromEntries(rows.map((p) => [p.id, p.nombre]));
     const everyone = rows
@@ -92,12 +95,22 @@
         return p;
       })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+    const author = Object.fromEntries(profiles.map((p) => [p.user_id, p.display_name]));
     const reason = Object.fromEntries(reasons.map((r) => [r.adjustment_id, r.motivo]));
     const [players, list] = await Promise.all([withPhotos(everyone.filter((p) => p.active)), matches()]);
     return {
       everyone,
       players,
       matches: list,
+      notes: notes
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((n) => ({
+          id: n.id,
+          player: n.player_id,
+          text: n.texto,
+          date: n.created_at,
+          author: author[n.created_by] ?? "",
+        })),
       adjustments: adjustments.map((a) => ({
         id: a.id,
         player: a.player_id,
@@ -168,6 +181,11 @@
     );
   const removeAdjustment = (id) => changed(client.from("adjustments").delete().eq("id", id));
 
+  // ---- Private notes about players, only for the staff
+  const addNote = (player, texto) => ask(client.from("player_notes").insert({ player_id: player, texto }));
+  const editNote = (id, texto) => changed(client.from("player_notes").update({ texto }).eq("id", id));
+  const removeNote = (id) => changed(client.from("player_notes").delete().eq("id", id));
+
   // squad and adjustments are optional: without them, the current ones stay.
   async function restore({ squad, matches: list, adjustments }) {
     const known = {};
@@ -197,7 +215,7 @@
     );
   const voidEvents = (ids) =>
     changed(client.from("match_events").update({ voided_at: new Date().toISOString() }).in("id", ids));
-  const saveNote = (matchId, texto) =>
+  const saveMatchNote = (matchId, texto) =>
     ask(client.from("match_notes").upsert({ match_id: matchId, texto, updated_at: new Date().toISOString() }));
 
   root.Cloud = {
@@ -215,9 +233,12 @@
     removeMatch,
     addAdjustment,
     removeAdjustment,
+    addNote,
+    editNote,
+    removeNote,
     restore,
     addEvents,
     voidEvents,
-    saveNote,
+    saveMatchNote,
   };
 })(window);
