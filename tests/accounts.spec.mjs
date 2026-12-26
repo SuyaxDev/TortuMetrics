@@ -38,7 +38,8 @@ test("players see the team and the database rejects their changes", async ({ pag
       await result(window.Cloud.saveMatch(match)),
       await result(window.Cloud.savePlayer("alex-moreno", { saque: 100 })),
       await result(window.Cloud.saveSquad([])),
-      await result(window.Cloud.saveNote("x", "n")),
+      await result(window.Cloud.saveMatchNote("x", "n")),
+      await result(window.Cloud.addNote("alex-moreno", "n")),
     ];
   });
   expect(
@@ -69,7 +70,7 @@ test("importing the squad keeps what the file leaves blank", async ({ page }) =>
   const data = await stored(page);
   expect(data.players[0]).toMatchObject({ dorsal: "99", saque: before.saque, posicion: before.posicion });
   expect(data.everyone).toHaveLength(19);
-  await expect(page.locator("body")).not.toContainText("Comentario privado");
+  await expect(page.locator("#detail .notes")).toContainText("Comentario privado"); // for the staff
 });
 
 test("photos are uploaded and replaced", async ({ page, backend }) => {

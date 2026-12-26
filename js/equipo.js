@@ -128,7 +128,7 @@
       },
       note: (next) => {
         replace(next);
-        send(() => root.Cloud.saveNote(id, next.notas));
+        send(() => root.Cloud.saveMatchNote(id, next.notas));
       },
       finish: async (next) => {
         if (!failing) await queue;
@@ -391,15 +391,24 @@
   }
 
   // Vista de solo lectura de un partido (#ver-<id>).
+  let shown = null;
   function renderViewer() {
-    if (!location.hash.startsWith("#ver-")) return;
+    if (!location.hash.startsWith("#ver-")) return (shown = null);
     const match = matches.find((m) => `#ver-${m.id}` === location.hash);
+    // Changes in other matches must not erase the notes being written in this one.
+    const state = JSON.stringify([location.hash, match, getPlayers().map((p) => p.nombre)]);
+    if (state === shown) return;
+    shown = state;
     if (!match)
       return $("viewer").replaceChildren(
         make("p", "Este partido no está disponible."),
         Object.assign(make("a", "Volver a partidos"), { href: "#partidos" }),
       );
-    root.Live.render($("viewer"), match, { players: getPlayers(), stats, notify, readOnly: true });
+    const saveNote =
+      root.Auth.isAdmin() && !match.live
+        ? (text) => app.save(() => root.Cloud.saveMatchNote(match.id, text), "Notas tácticas guardadas.")
+        : null;
+    root.Live.render($("viewer"), match, { players: getPlayers(), stats, notify, readOnly: true, saveNote });
   }
 
   function show() {

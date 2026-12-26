@@ -75,6 +75,13 @@ update public.profiles set role = 'player'
 where user_id = (select id from auth.users where email = 'persona@correo.com');
 ```
 
+**Cambiar el nombre que firma los apuntes:**
+
+```sql
+update public.profiles set display_name = 'Nombre'
+where user_id = (select id from auth.users where email = 'persona@correo.com');
+```
+
 **Quitar el acceso:** borra al usuario en **Authentication → Users**. Los partidos que anotó se conservan.
 
 **Cambiar una contraseña olvidada:** la web todavía no lo permite. Hazlo desde **Authentication → Users**.
@@ -118,7 +125,7 @@ Cada cambio va en un archivo SQL nuevo dentro de `supabase/migrations/`, con la 
 
 ## Copias desde la web
 
-En **Partidos**, «Descargar copia» guarda plantilla, partidos, notas tácticas y ajustes. No incluye las fotos ni las cuentas. El archivo contiene datos privados: no lo compartas.
+En **Partidos**, «Descargar copia» guarda plantilla, partidos, notas tácticas y ajustes. No incluye las fotos, las cuentas ni los apuntes sobre jugadores, que sí están en las copias automáticas. Al recuperarla, los apuntes actuales se conservan. El archivo contiene datos privados: no lo compartas.
 
 «Recuperar copia» sustituye los datos de todo el equipo. Antes descarga una copia de lo que había. Si algo falla, no cambia nada.
 

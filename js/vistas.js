@@ -153,6 +153,55 @@
     return { head, cards, mvp, recent, list };
   }
 
+  const drafts = {}; // notes being written, by player: they survive looking at another player
+  function notesPanel(p, actions) {
+    const button = (text, onclick) => Object.assign(h("button", "plain", text), { type: "button", onclick });
+    const area = (value, label) => {
+      const box = Object.assign(h("textarea"), { rows: 3, required: true, maxLength: 2000, value });
+      box.setAttribute("aria-label", label);
+      return box;
+    };
+    const text = area(drafts[p.id] ?? "", "Nuevo apunte");
+    text.placeholder = "Solo lo ve el cuerpo técnico";
+    text.oninput = () => (drafts[p.id] = text.value);
+    const form = h("form", "", text, h("button", "solid", "Añadir apunte"));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const value = text.value.trim();
+      if (!value) return;
+      delete drafts[p.id];
+      if (!(await actions.addNote(value))) drafts[p.id] = value;
+    };
+    const list = actions.notes.map((n) => {
+      const day = new Date(n.date).toLocaleDateString("es", { day: "2-digit", month: "2-digit", year: "numeric" });
+      const item = h("article", "private-note");
+      const read = () =>
+        item.replaceChildren(
+          h("p", "", n.text),
+          h(
+            "div",
+            "row",
+            h("small", "", [day, n.author].filter(Boolean).join(" · ")),
+            button("Editar", write),
+            button("Borrar", () => actions.removeNote(n.id)),
+          ),
+        );
+      const write = () => {
+        const box = area(n.text, "Editar apunte");
+        const edit = h("form", "", box, h("div", "row", h("button", "solid", "Guardar"), button("Cancelar", read)));
+        edit.onsubmit = (e) => {
+          e.preventDefault();
+          if (box.value.trim()) actions.editNote(n.id, box.value.trim());
+        };
+        item.replaceChildren(edit);
+        box.focus();
+      };
+      read();
+      return item;
+    });
+    return h("section", "panel admin-only no-print notes", h("h2", "", "Apuntes privados"), form, list);
+  }
+
   let chosen = null;
   function player(box, p, stats, matches, actions) {
     const years = seasons(matches);
@@ -321,6 +370,8 @@
       ? h("section", "panel admin-only no-print staff", h("h2", "", "Cuerpo técnico"), baseForm, adjustForm, history)
       : null;
 
+    const notes = root.Auth.isAdmin() ? notesPanel(p, actions) : null;
+
     const max = Math.max(1, ...list.map((m) => scored([m], p.id)));
     const bars = h(
       "div",
@@ -379,7 +430,7 @@
       block("Colocación", "colocacion", ["Punto o atacante solo", "Buenas", "Errores"]),
     );
 
-    box.replaceChildren(...[head, cards, charts, breakdown, staff, blocks].filter(Boolean));
+    box.replaceChildren(...[head, cards, charts, breakdown, notes, staff, blocks].filter(Boolean));
     const rounded = Object.fromEntries(Object.entries(grade.scores).map(([key, v]) => [key, Math.round(v)]));
     root.Radar.render(radar, order, { ...p, ...rounded });
   }
