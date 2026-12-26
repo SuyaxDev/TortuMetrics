@@ -14,7 +14,7 @@
       $("gate").hidden = Boolean(role);
       document.querySelector(".topbar nav").hidden = !role;
       document.body.classList.toggle("admin", role === "staff");
-      if (role) await onReady();
+      if (role) await onReady(account);
     };
     const fail = (err) => {
       $("gate").hidden = false;

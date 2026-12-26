@@ -27,10 +27,11 @@ En **Authentication**, dentro de los ajustes de inicio de sesión, desactiva **A
 
 Los archivos están en `supabase/migrations/`. Hay que ejecutarlos **todos, de uno en uno y por orden de nombre**:
 
-| Archivo                             | Qué hace                                    |
-| ----------------------------------- | ------------------------------------------- |
-| `20261226000000_initial_schema.sql` | Crea las tablas y los permisos              |
-| `20261226120000_shared_data.sql`    | Añade lo que usa la web para leer y guardar |
+| Archivo                              | Qué hace                                            |
+| ------------------------------------ | --------------------------------------------------- |
+| `20261226000000_initial_schema.sql`  | Crea las tablas y los permisos                      |
+| `20261226120000_shared_data.sql`     | Añade lo que usa la web para leer y guardar         |
+| `20261227000000_several_loggers.sql` | Permite que varias personas anoten el mismo partido |
 
 1. Abre el archivo y copia todo su contenido.
 2. En **SQL Editor**, crea una consulta nueva, pégalo y pulsa **Run**. Si avisa de que la consulta es delicada, es normal: cambia permisos.
@@ -89,6 +90,15 @@ where user_id = (select id from auth.users where email = 'persona@correo.com');
 **Dar de baja a un jugador:** importa la plantilla sin esa persona, o pon `active` a `false` en la tabla `players`. No borres la fila: la base de datos lo impide si tiene acciones anotadas, para no perder el historial.
 
 **Corregir un nombre:** cambia `nombre`, nunca `id`.
+
+### Anotar un partido entre varios
+
+Cada persona entra con su propia cuenta de técnico. Una empieza el partido y a las demás les aparece solo en **Partidos**.
+
+1. **Repartíos el trabajo antes de empezar.** Por ejemplo, una persona anota saque, ataque y bloqueo, y otra recepción, defensa y colocación. Si dos anotan la misma acción de un jugador, cuenta dos veces.
+2. **El marcador es común.** Si dos personas dan el mismo punto a la vez, cuenta una sola vez. Si se lo dan a equipos distintos, sale un aviso y hay que anular el equivocado en **Últimas anotaciones**.
+3. **Sin conexión se puede seguir anotando.** No cierres la sesión ni borres los datos del navegador hasta que desaparezca el aviso de cambios por enviar. Si cierras la página, ábrela después con conexión en el mismo móvil y se enviarán.
+4. **Finaliza una sola persona,** cuando nadie tenga cambios por enviar. El partido se cierra para todos.
 
 ## Cómo funcionan los permisos
 

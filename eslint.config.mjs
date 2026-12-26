@@ -7,7 +7,10 @@ export default [
   {
     files: ["**/*.js"],
     languageOptions: { sourceType: "script", globals: { ...globals.browser, module: "writable" } },
-    rules: { "no-empty": ["error", { allowEmptyCatch: true }] },
+    rules: {
+      "no-empty": ["error", { allowEmptyCatch: true }],
+      "no-unused-vars": ["error", { varsIgnorePattern: "^_", argsIgnorePattern: "^_" }],
+    },
   },
   { files: ["**/*.mjs"], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 ];

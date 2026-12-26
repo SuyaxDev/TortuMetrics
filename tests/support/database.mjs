@@ -22,6 +22,7 @@ export const USER = {
   staff: "00000000-0000-0000-0000-000000000001",
   player: "00000000-0000-0000-0000-000000000002",
   noRole: "00000000-0000-0000-0000-000000000003",
+  staff2: "00000000-0000-0000-0000-000000000004",
 };
 
 // A local Postgres with every migration and one account of each kind.
@@ -31,8 +32,9 @@ export async function createDatabase() {
   for (const file of (await readdir("supabase/migrations")).sort())
     await db.exec(await readFile(`supabase/migrations/${file}`, "utf8"));
   await db.exec(`
-    insert into auth.users values ('${USER.staff}'), ('${USER.player}'), ('${USER.noRole}');
-    insert into public.profiles (user_id, role) values ('${USER.staff}', 'staff'), ('${USER.player}', 'player');`);
+    insert into auth.users values ('${USER.staff}'), ('${USER.player}'), ('${USER.noRole}'), ('${USER.staff2}');
+    insert into public.profiles (user_id, role, display_name) values
+      ('${USER.staff}', 'staff', 'Ana'), ('${USER.staff2}', 'staff', 'Berta'), ('${USER.player}', 'player', '');`);
   return db;
 }
 

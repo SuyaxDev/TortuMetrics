@@ -1,8 +1,25 @@
 import { test, expect, signIn, stored } from "./support/supabase.mjs";
 
 const current = async (page) => (await stored(page)).matches[0];
-// What the staff sees, once every pending change is saved.
+// What the database has, once every pending change is saved.
 const expectMatch = (page, value) => expect.poll(() => current(page)).toMatchObject(value);
+// Another person, with their own account and device.
+async function join({ browser, backend, baseURL }, who = "staff2", path = "/#partidos") {
+  const context = await browser.newContext({ baseURL });
+  await backend.connect(context);
+  const page = await context.newPage();
+  page.on("dialog", (d) => d.accept());
+  await page.goto(path);
+  await signIn(page, who);
+  return page;
+}
+const scoreOf = (page) => page.locator("#live .team b");
+const plusOne = (page, us = true) =>
+  page
+    .locator("#live")
+    .getByRole("button", { name: "+1" })
+    .nth(us ? 0 : 1)
+    .click();
 const press = (page, section, name) =>
   page
     .locator(`xpath=//*[@id="live"]//h4[text()="${section}"]/following-sibling::div`)
@@ -62,11 +79,7 @@ test("a player follows the live match from another device, without the notes", a
   await page.locator("#live textarea").fill("Nota táctica");
   await page.locator("#live textarea").blur();
   const { id } = await current(page);
-  const context = await browser.newContext({ baseURL });
-  await backend.connect(context);
-  const viewer = await context.newPage();
-  await viewer.goto(`/#ver-${id}`);
-  await signIn(viewer, "player");
+  const viewer = await join({ browser, backend, baseURL }, "player", `/#ver-${id}`);
   const score = viewer.locator("#viewer .team b").first();
   await expect(score).toHaveText("0");
   await press(page, "Saque", "Ace");
@@ -75,7 +88,7 @@ test("a player follows the live match from another device, without the notes", a
   await expect(viewer.locator("body")).not.toContainText("Nota táctica");
   expect((await current(viewer)).notas).toBe("");
   await expect(viewer.locator("#live")).toBeHidden();
-  await context.close();
+  await viewer.context().close();
 });
 
 test("rotation and serve corrections survive a reload and can be undone", async ({ page }) => {
@@ -84,6 +97,7 @@ test("rotation and serve corrections survive a reload and can be undone", async 
   await expectMatch(page, { rotation: 2, serving: false });
   await page.reload();
   await expect(page.locator("#live .rot")).toHaveText("R2");
+  await expect(page.getByRole("button", { name: "Deshacer" })).toBeEnabled();
   await page.locator("#live").getByRole("button", { name: "+1" }).first().click();
   await expectMatch(page, { rotation: 1, serving: true, score: [1, 0] });
   await page.getByRole("button", { name: "Deshacer" }).click();
@@ -123,4 +137,181 @@ test("MVP card can be downloaded", async ({ page }) => {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar", exact: true }).click();
   expect((await download).suggestedFilename()).toBe("mvp-2026-12-20.png");
+});
+
+test("two people log different things and both see everything", async ({ page, browser, backend, baseURL }) => {
+  const other = await join({ browser, backend, baseURL });
+  await other.locator("#live .picker button").nth(1).click();
+  await Promise.all([press(page, "Saque", "Ace"), press(other, "Defensa", "Con continuación")]);
+  await press(other, "Defensa", "Con continuación");
+  for (const p of [page, other]) {
+    await expect(scoreOf(p).first()).toHaveText("1");
+    await expect(p.locator("#live .recent")).toContainText("Bruno Vidal · Defensa: Con continuación");
+    await expect(p.locator("#live .recent")).toContainText("Álex Moreno · Saque: Ace · Punto nuestro");
+  }
+  await expect(page.locator("#live .recent")).toContainText("Berta");
+  // Each one keeps their own selected player.
+  await expect(page.locator("#live")).toContainText("Registra la acción · Álex Moreno");
+  await expectMatch(page, {
+    score: [1, 0],
+    jugadores: { "alex-moreno": { saque: [1, 0, 0] }, "bruno-vidal": { defensa: [2, 0, 0] } },
+  });
+  // Undo takes back what this person logged, not the last thing on the screen.
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(scoreOf(other).first()).toHaveText("0");
+  await expectMatch(page, { score: [0, 0], jugadores: { "bruno-vidal": { defensa: [2, 0, 0] } } });
+  await other.context().close();
+});
+
+test("the same rally logged by two people counts once", async ({ page, browser, backend, baseURL }) => {
+  const other = await join({ browser, backend, baseURL });
+  await expect(scoreOf(other).first()).toHaveText("0");
+  await plusOne(page, false);
+  await expect(scoreOf(other).nth(1)).toHaveText("1");
+  // Both win back the serve in the same rally: one point and one rotation.
+  await Promise.all([plusOne(page), plusOne(other)]);
+  await expectMatch(page, { score: [1, 1], rotation: 6, serving: true });
+  // Both close the set.
+  await plusOne(page);
+  await expect(scoreOf(other).first()).toHaveText("2");
+  await Promise.all([page, other].map((p) => p.getByRole("button", { name: /Sumar set/ }).click()));
+  await expectMatch(page, { favor: 1, contra: 0, sets: [[2, 1]], score: [0, 0] });
+  await other.context().close();
+});
+
+test("a disagreement is shown and can be solved", async ({ page, browser, backend, baseURL }) => {
+  const other = await join({ browser, backend, baseURL });
+  await expect(scoreOf(other).first()).toHaveText("0");
+  await Promise.all([plusOne(page), plusOne(other, false)]);
+  for (const p of [page, other]) await expect(p.locator("#live .live-alert")).toContainText("a equipos distintos");
+  const mine = page.locator("#live .recent .line", { hasText: "Punto nuestro" });
+  await mine.getByRole("button", { name: "Anular" }).click();
+  for (const p of [page, other]) await expect(p.locator("#live .live-alert")).toHaveCount(0);
+  await expectMatch(page, { score: [0, 1] });
+  await other.context().close();
+});
+
+test("what was logged without connection survives closing the page", async ({
+  page,
+  browser,
+  backend,
+  baseURL,
+  context,
+}) => {
+  const other = await join({ browser, backend, baseURL });
+  await expect(scoreOf(other).first()).toHaveText("0");
+  const cut = (route) => route.abort("internetdisconnected");
+  await context.route("**/rest/v1/**", cut); // only this device
+  await press(page, "Saque", "Ace");
+  await press(page, "Saque", "Dentro");
+  await expect(page.locator("#live .live-alert")).toContainText("2 cambios por enviar");
+  await other.locator("#live .picker button").nth(1).click();
+  await press(other, "Colocación", "Bien");
+  await page.close();
+  await context.unroute("**/rest/v1/**", cut);
+  const again = await context.newPage();
+  await again.goto("/#partidos");
+  await expect(scoreOf(again).first()).toHaveText("1");
+  await expectMatch(other, {
+    score: [1, 0],
+    jugadores: { "alex-moreno": { saque: [1, 1, 0] }, "bruno-vidal": { colocacion: [0, 1, 0] } },
+  });
+  expect(await again.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("pendiente")))).toEqual([]);
+  await other.context().close();
+});
+
+test("notes written by two people at once are both kept", async ({ page, browser, backend, baseURL }) => {
+  const other = await join({ browser, backend, baseURL });
+  await page.locator("#live textarea").fill("Nota de Ana");
+  await other.locator("#live textarea").fill("Nota de Berta");
+  await page.locator("#live textarea").blur();
+  await expectMatch(page, { notas: "Nota de Ana" });
+  await other.locator("#live textarea").blur();
+  await expectMatch(page, { notas: "Nota de Ana\nNota de Berta" });
+  await expect(page.locator("#live textarea")).toHaveValue("Nota de Ana\nNota de Berta", { timeout: 15000 });
+  await other.context().close();
+});
+
+test("finishing closes the match for everybody", async ({ page, browser, backend, baseURL }) => {
+  const other = await join({ browser, backend, baseURL });
+  await expect(scoreOf(other).first()).toHaveText("0");
+  await plusOne(other);
+  // The point of the other person counts even if this screen has not shown it yet.
+  await expectMatch(other, { score: [1, 0] });
+  await page.getByRole("button", { name: "Finalizar" }).click();
+  await expect(page.locator("#live")).toBeHidden();
+  await expect(other.locator("#live")).toBeHidden({ timeout: 15000 });
+  await expectMatch(page, { live: false, favor: 1, contra: 0, parciales: "1-0" });
+  await other.context().close();
+});
+
+test("a tap is not lost when changes from others arrive in the middle", async ({ page }) => {
+  const button = page.locator("#live").getByRole("button", { name: "+1" }).first();
+  const { id } = await current(page);
+  await button.hover();
+  await page.mouse.down();
+  await page.evaluate(
+    (match) =>
+      window.Cloud.addEvents(match, [
+        { id: crypto.randomUUID(), kind: "action", player_id: "bruno-vidal", skill: "saque", action_index: 1 },
+      ]),
+    id,
+  );
+  await page.waitForTimeout(2500); // more than one check
+  await page.mouse.up();
+  await expect(scoreOf(page).first()).toHaveText("1");
+  await expect(page.locator("#live")).toContainText("Bruno Vidal · Saque: Dentro");
+});
+
+test("the result does not depend on the order in which events arrive", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const point = (set_number, rally, won) => ({ kind: "point", set_number, rally, won });
+    const events = [
+      point(1, 1, false),
+      point(1, 2, true),
+      { kind: "rotation", set_number: 1, rally: 3, rotation: 4, serving: false },
+      point(1, 3, true),
+      { kind: "set_end", set_number: 1 },
+      point(2, 1, true),
+    ];
+    const build = (timeline) => {
+      const base = { id: "x", fecha: "2026-12-20", rival: "R", lugar: "Local", status: "live", actions: [] };
+      const { sets, score, rotation, serving, favor, rallies } = window.Events.fromRecord({ ...base, timeline }, {});
+      return JSON.stringify({ sets, score, rotation, serving, favor, rallies });
+    };
+    const results = new Set();
+    for (let i = 0; i < 200; i++) results.add(build([...events].sort(() => Math.random() - 0.5)));
+    return [...results];
+  });
+  expect(result).toHaveLength(1);
+  expect(JSON.parse(result[0])).toMatchObject({ sets: [[2, 1]], score: [1, 0], rotation: 3, serving: true, favor: 1 });
+});
+
+test("what was logged without connection still counts if someone finishes first", async ({
+  page,
+  browser,
+  backend,
+  baseURL,
+  context,
+}) => {
+  const other = await join({ browser, backend, baseURL });
+  await plusOne(other);
+  await expect(scoreOf(page).first()).toHaveText("1");
+  const cut = (route) => route.abort("internetdisconnected");
+  await context.route("**/rest/v1/**", cut);
+  await press(page, "Defensa", "Con continuación");
+  await expect(page.locator("#live .live-alert")).toContainText("1 cambio por enviar");
+  // Finishing with changes not sent is not allowed here, but another person can do it.
+  await page.getByRole("button", { name: "Finalizar" }).click();
+  await expect(page.locator("#live")).toBeVisible();
+  await other.getByRole("button", { name: "Finalizar" }).click();
+  await expect(other.locator("#live")).toBeHidden();
+  await context.unroute("**/rest/v1/**", cut);
+  await expect(page.locator("#live")).toBeHidden({ timeout: 15000 });
+  await expectMatch(page, {
+    live: false,
+    parciales: "1-0",
+    jugadores: { "alex-moreno": { defensa: [1, 0, 0] } },
+  });
+  await other.context().close();
 });

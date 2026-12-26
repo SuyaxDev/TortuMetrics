@@ -1156,3 +1156,16 @@ a.plain {
     margin: 0 auto;
   }
 }
+
+.live-alert {
+  color: var(--accent);
+  font-weight: 700;
+}
+.recent .line {
+  align-items: center;
+  gap: 10px;
+}
+.recent .line small {
+  display: block;
+  color: var(--muted);
+}

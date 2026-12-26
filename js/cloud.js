@@ -11,12 +11,15 @@
   async function ask(request) {
     const { data, error, status } = await request;
     if (!error) return data;
-    const offline = !status || status >= 500;
+    // Without connection for long, the session cannot be renewed and the request goes out without account.
+    const refused = ["42501", "PGRST301", "PGRST303"].includes(error.code);
+    const offline =
+      !status || status >= 500 || status === 429 || (refused && !(await client.auth.getSession()).data.session);
     const text = offline
       ? "No hay conexión con la base de datos."
       : error.code === "42501"
         ? "Tu cuenta no tiene permiso para hacer esto."
-        : /^PGRST20/.test(error.code)
+        : /^PGRST20|^42703$/.test(error.code)
           ? "La base de datos no está al día: falta ejecutar una migración (docs/supabase.md)."
           : error.message;
     throw Object.assign(new Error(text), { offline });
@@ -49,7 +52,7 @@
     const { data } = (await client?.auth.getSession()) ?? {};
     if (!data?.session) return null;
     const rows = await ask(client.from("profiles").select("role").eq("user_id", data.session.user.id));
-    return { role: rows[0]?.role ?? null };
+    return { id: data.session.user.id, role: rows[0]?.role ?? null };
   }
   async function signOut() {
     const { error } = await client.auth.signOut({ scope: "local" });
@@ -58,11 +61,8 @@
   const onSignOut = (fn) => client?.auth.onAuthStateChange((event) => event === "SIGNED_OUT" && fn());
 
   // ---- Reading
-  async function matches(onlyLive) {
-    const [records, notes] = await Promise.all([
-      onlyLive ? ask(client.from("match_records").select("*").eq("status", "live")) : all("match_records", "id"),
-      all("match_notes", "match_id"),
-    ]);
+  async function matches() {
+    const [records, notes] = await Promise.all([all("match_records", "id"), all("match_notes", "match_id")]);
     const note = Object.fromEntries(notes.map((n) => [n.match_id, n.texto]));
     return records.map((r) => root.Events.fromRecord(r, names, note[r.id]));
   }
@@ -101,6 +101,7 @@
     return {
       everyone,
       players,
+      authors: author,
       matches: list,
       notes: notes
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -165,9 +166,11 @@
   const saveSquad = async (players) =>
     ask(client.rpc("save_squad", { p_players: (await storePhotos(players)).map(clean) }));
   const saveMatch = (m) => ask(client.rpc("save_match", { p_match: matchRow(m), p_actions: root.Events.actionsOf(m) }));
-  // Only the result: the actions may include some from other people that this screen has not seen yet.
+  // Only the result, and only once if two people finish at the same time.
   const finishMatch = ({ id, favor, contra, parciales }) =>
-    changed(client.from("matches").update({ status: "complete", favor, contra, parciales }).eq("id", id));
+    changed(
+      client.from("matches").update({ status: "complete", favor, contra, parciales }).eq("id", id).eq("status", "live"),
+    );
   const removeMatch = (id) => changed(client.from("matches").delete().eq("id", id));
   const addAdjustment = (a) =>
     ask(
@@ -205,11 +208,28 @@
     await ask(client.rpc("restore_backup", { p_backup: backup }));
   }
 
+  // Events of a match saved or changed after the given number.
+  async function eventsSince(matchId, rev) {
+    const rows = [];
+    for (;;) {
+      const after = rows.at(-1)?.rev ?? rev;
+      const page = await ask(
+        client.from("match_events").select("*").eq("match_id", matchId).gt("rev", after).order("rev").limit(PAGE),
+      );
+      rows.push(...page);
+      if (page.length < PAGE) return rows;
+    }
+  }
+  const liveIds = async () => (await ask(client.from("matches").select("id").eq("status", "live"))).map((m) => m.id);
+  const matchNote = async (matchId) =>
+    (await ask(client.from("match_notes").select("texto").eq("match_id", matchId)))[0]?.texto ?? "";
+
   // ---- Live match. The ids are made here, so sending the same event twice is harmless.
   const addEvents = (matchId, events) =>
     ask(
       client.from("match_events").upsert(
-        events.map((e) => ({ ...e, match_id: matchId })),
+        // The database records the author by itself.
+        events.map(({ created_by: _author, ...e }) => ({ ...e, match_id: matchId })),
         { onConflict: "id", ignoreDuplicates: true },
       ),
     );
@@ -224,7 +244,10 @@
     onSignOut,
     account,
     load,
-    matches,
+    names: () => names,
+    eventsSince,
+    liveIds,
+    matchNote,
     savePlayer,
     savePhoto,
     saveSquad,
