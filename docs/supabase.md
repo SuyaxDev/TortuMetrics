@@ -122,6 +122,12 @@ En **Partidos**, «Descargar copia» guarda plantilla, partidos, notas tácticas
 
 «Recuperar copia» sustituye los datos de todo el equipo. Antes descarga una copia de lo que había. Si algo falla, no cambia nada.
 
+## Copias automáticas
+
+Cada noche se copian los datos, las cuentas y las fotos desde un repositorio privado aparte, `tortu-copias`. Su README explica cómo ponerlo en marcha y cómo recuperar una copia. No las guardes en este repositorio, que es público.
+
+Si añades una tabla en el esquema `public`, entra sola en la copia. Si creas otro almacén de archivos además de `photos`, hay que añadirlo.
+
 ## No quedarse atado a Supabase
 
 Las tablas y permisos son SQL de PostgreSQL y están en este repositorio. Los datos se pueden exportar completos con herramientas estándar. Si algún día cambiáis de servicio, habría que sustituir las cuentas y el almacenamiento de fotos, que son la parte propia de Supabase.
