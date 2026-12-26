@@ -6,7 +6,8 @@
   const SLOW = 5; // checks between looking for other matches and notes
   const RETRY = 3000;
   const logs = new Map(); // match id -> { head, events, rev }
-  let user = null,
+  let opened = null, // id of the finished match being completed here
+    user = null,
     handlers = null,
     tasks = [], // changes not saved yet, in order
     running = false,
@@ -48,7 +49,8 @@
       .map((e) => [e.player_id, e.skill, e.action_index, e.amount ?? 1]);
     const timeline = events.filter((e) => e.kind !== "action");
     const note = tasks.findLast((t) => t.match === id && t.type === "note")?.text ?? log.head.notas;
-    return root.Events.fromRecord({ ...log.head, status: "live", actions, timeline }, root.Cloud.names(), note);
+    const status = log.head.live ? "live" : "incomplete";
+    return root.Events.fromRecord({ ...log.head, status, actions, timeline }, root.Cloud.names(), note);
   }
 
   // What was logged with one tap (an action and its point) is one entry. Most recent last.
@@ -61,16 +63,29 @@
       groups.set(key, group);
     });
     // Bigger groups do not come from a tap, but from a backup.
-    return [...groups.values()].filter((g) => g.events.length <= 2);
+    return [...groups.values()].filter((g) => g.events.length <= 2 && g.events.every((e) => (e.amount ?? 1) === 1));
   }
 
   // Replaces the live matches of the list with their full log, and keeps following them.
   async function follow(matches) {
-    const live = matches.filter((m) => m.live);
+    if (!matches.some((m) => m.id === opened && m.incompleto)) opened = null;
+    const followed = (m) => m.live || m.id === opened;
+    const live = matches.filter(followed);
     [...logs.keys()].forEach((id) => live.some((m) => m.id === id) || logs.delete(id));
     live.forEach((m) => logs.set(m.id, { events: new Map(), rev: 0, ...logs.get(m.id), head: m }));
     await Promise.all(live.map((m) => pull(m.id)));
-    return matches.map((m) => (m.live && build(m.id)) || m);
+    return matches.map((m) => (followed(m) && build(m.id)) || m);
+  }
+  // Follows a finished match that somebody is completing, until it is closed.
+  async function open(match) {
+    logs.set(match.id, { events: new Map(), rev: 0, head: match });
+    await pull(match.id);
+    if (opened && opened !== match.id) logs.delete(opened);
+    opened = match.id;
+  }
+  function close() {
+    logs.delete(opened);
+    opened = null;
   }
 
   // ---- Saving
@@ -150,7 +165,8 @@
   // events: what was logged on a match as it was on screen.
   function log(match, events) {
     const occurred_at = new Date().toISOString();
-    const set_number = Math.min(match.sets.length + 1, 5);
+    // In a match that is being completed later nobody knows the set.
+    const set_number = match.live ? Math.min(match.sets.length + 1, 5) : null;
     const rows = events.map((e) => ({
       id: crypto.randomUUID(),
       set_number,
@@ -182,8 +198,10 @@
       for (const id of [...logs.keys()]) if (await pull(id)) handlers.changed(id);
       if (!full && ++count % SLOW) return;
       const ids = await root.Cloud.liveIds();
-      if (ids.sort().join() !== [...logs.keys()].sort().join()) return await handlers.reload();
-      for (const id of ids) {
+      const known = [...logs.keys()].filter((id) => id !== opened);
+      const changed = ids.sort().join() !== known.sort().join();
+      if (changed || (opened && !(await root.Cloud.isIncomplete(opened)))) return await handlers.reload();
+      for (const id of [...logs.keys()]) {
         const text = await root.Cloud.matchNote(id);
         const current = logs.get(id);
         if (!current || text === current.head.notas || tasks.some((t) => t.type === "note")) continue;
@@ -215,6 +233,8 @@
   }
   root.LiveLog = {
     start,
+    open,
+    close,
     follow,
     build,
     entries,

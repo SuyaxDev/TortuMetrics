@@ -13,6 +13,7 @@
     notify,
     matches = [],
     editing = null,
+    before = {}, // counts of the match in the form when it was opened
     formId = null; // id of the match in the form, so sending it twice does not duplicate it
 
   const valid = (list) =>
@@ -46,6 +47,7 @@
       t.append(line);
     });
     const box = make("div", undefined, "scroll");
+    box.tabIndex = 0; // wide tables can be scrolled with the keyboard
     box.append(t);
     return box;
   }
@@ -106,7 +108,9 @@
     authors = {},
     pressing = false, // a finger or the mouse is down on the live match
     late = false; // there are changes not drawn yet
-  const liveMatch = () => matches.find((m) => m.live && m.id === liveId) ?? matches.find((m) => m.live);
+  // The one chosen, which may be a finished match being completed, or else the one in play.
+  const liveMatch = () =>
+    matches.find((m) => m.id === liveId && (m.live || m.incompleto)) ?? matches.find((m) => m.live);
 
   function renderLive() {
     const match = liveMatch(),
@@ -115,9 +119,9 @@
     $("start").hidden = !!match;
     box.hidden = !match;
     const banner = $("banner");
-    if (banner) banner.hidden = !match;
+    if (banner) banner.hidden = !matches.some((m) => m.live);
     if (!match) return box.replaceChildren();
-    if (banner) banner.textContent = `Partido en juego: vs ${match.rival} · Ver en directo`;
+    if (banner && match.live) banner.textContent = `Partido en juego: vs ${match.rival} · Ver en directo`;
     const id = match.id;
     root.Live.render(box, match, {
       players: getPlayers(),
@@ -129,7 +133,9 @@
       log: (...events) => root.LiveLog.log(match, events),
       cancel: (entry) => root.LiveLog.cancel(id, entry),
       note: (text) => root.LiveLog.note(match, text),
-      finish: () => finish(id),
+      finish: (incomplete) => finish(id, incomplete),
+      close: closeMatch,
+      complete: () => complete(id),
       remove: async () => {
         if (!confirm("¿Borrar el partido en juego para todo el equipo?")) return;
         await app.save(() => root.Cloud.removeMatch(id), "Partido borrado.");
@@ -138,7 +144,7 @@
   }
 
   // Finishes with what everybody has logged, not only with what this screen shows.
-  async function finish(id) {
+  async function finish(id, incompleto) {
     const offline = () => notify("error", "Hay cambios sin enviar. Espera a recuperar la conexión para finalizar.");
     try {
       if (!(await root.LiveLog.settle(id))) return offline();
@@ -146,22 +152,61 @@
       const [a, b] = match.score;
       const result = [match.favor + (a > b), match.contra + (b > a)];
       if (result[0] === result[1]) return notify("error", "No se puede finalizar con empate a sets.");
-      if (!confirm(`¿Finalizar el partido ${result.join("-")} para todos los que están anotando?`)) return;
+      const later = incompleto ? " Quedará marcado como incompleto para terminar de anotarlo después." : "";
+      if (!confirm(`¿Finalizar el partido ${result.join("-")} para todos los que están anotando?${later}`)) return;
       if (a !== b) {
         root.LiveLog.log(match, [{ kind: "set_end" }]);
         if (!(await root.LiveLog.settle(id))) return offline();
         match = root.LiveLog.build(id);
       }
-      await app.save(() => root.Cloud.finishMatch(match), "Partido finalizado.");
+      await app.save(() => root.Cloud.finishMatch({ ...match, incompleto }), "Partido finalizado.");
     } catch (err) {
       notify("error", "No se ha podido finalizar.", [err.message]);
     }
+  }
+
+  // ---- Finished matches with actions still to log
+  async function openMatch(match) {
+    try {
+      await root.LiveLog.open(match);
+    } catch (err) {
+      return notify("error", "No se ha podido abrir el partido.", [err.message]);
+    }
+    liveId = match.id;
+    location.hash = "#partidos";
+    liveChanged(match.id);
+    show();
+    $("live").scrollIntoView();
+  }
+  function closeMatch() {
+    liveId = null;
+    root.LiveLog.close();
+    renderLive();
+    refresh();
+  }
+  async function complete(id) {
+    try {
+      if (!(await root.LiveLog.settle(id)))
+        return notify("error", "Hay cambios sin enviar. Espera a recuperar la conexión.");
+      if (!confirm("¿Marcar el partido como completo para todo el equipo?")) return;
+      await app.save(() => root.Cloud.completeMatch(id), "Partido completo.");
+    } catch (err) {
+      notify("error", "No se ha podido completar.", [err.message]);
+    }
+  }
+  // The grades and the home page follow what has been logged when leaving the match.
+  let stale = false;
+  function refresh() {
+    if (!stale) return;
+    stale = false;
+    app.reload(true).catch((err) => notify("warn", "No se han podido actualizar las notas.", [err.message]));
   }
 
   // Someone, maybe here, has changed a live match.
   function liveChanged(id) {
     const next = root.LiveLog.build(id);
     if (!next) return;
+    if (next.incompleto) stale = true;
     matches = matches.map((m) => (m.id === id ? next : m));
     renderMatches();
     renderViewer();
@@ -276,7 +321,30 @@
       grid = make("div", undefined, "home-grid");
     left.append(level, play);
     grid.append(left, view.mvp);
-    page.replaceChildren(view.head, banner, view.cards, grid, view.recent);
+    page.replaceChildren(...[view.head, banner, pendingNotice(), view.cards, grid, view.recent].filter(Boolean));
+  }
+
+  // On the home page while there are matches with actions still to log.
+  function pendingNotice() {
+    const list = done()
+      .filter((m) => m.incompleto)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    if (!list.length) return null;
+    const box = make("section", undefined, "panel");
+    box.id = "incomplete";
+    box.append(
+      make("h2", list.length === 1 ? "Falta completar 1 partido" : `Falta completar ${list.length} partidos`),
+      make("p", "Las notas usan lo anotado hasta ahora y pueden cambiar.", "hint"),
+      ...list.map((m) => {
+        const line = make("div", undefined, "line"),
+          button = make("button", "Completar", "plain admin-only");
+        button.type = "button";
+        button.onclick = () => openMatch(m);
+        line.append(make("strong", `vs ${m.rival} · ${m.fecha.split("-").reverse().join("/")}`), button);
+        return line;
+      }),
+    );
+    return box;
   }
 
   function renderSheet() {
@@ -340,7 +408,9 @@
       ["fecha", "rival", "lugar", "favor", "contra", "parciales"].forEach((f) => {
         form.elements[f].value = match[f] ?? "";
       });
-    draft = structuredClone(match?.jugadores ?? {});
+    form.elements.incompleto.checked = Boolean(match?.incompleto);
+    before = structuredClone(match?.jugadores ?? {});
+    draft = structuredClone(before);
     $("import").replaceChildren();
     renderSheet();
     $("form-title").textContent = match ? "Editar partido" : "Nuevo partido";
@@ -372,12 +442,14 @@
         };
         change.classList.add("admin-only");
         remove.classList.add("admin-only");
-        actions.append(see, change, remove);
+        const finish = make("button", "Completar", "plain admin-only");
+        finish.onclick = () => openMatch(m);
+        actions.append(...[see, m.incompleto && finish, change, remove].filter(Boolean));
         return [
           m.fecha.split("-").reverse().join("/"),
           m.rival,
           m.lugar,
-          `${m.favor}–${m.contra}${m.live ? " (en juego)" : ""}`,
+          `${m.favor}–${m.contra}${m.live ? " (en juego)" : m.incompleto ? " (incompleto)" : ""}`,
           actions,
         ];
       });
@@ -418,6 +490,7 @@
         ? location.hash.slice(1)
         : "equipo";
     renderViewer();
+    if (page !== "partidos") refresh();
     ["equipo", "jugadores", "partidos"].forEach((p) => {
       $(`v-${p}`).hidden = p !== page;
     });
@@ -453,11 +526,13 @@
         rival: f.rival.trim(),
         favor: Number(f.favor),
         contra: Number(f.contra),
+        incompleto: f.incompleto === "on",
         jugadores: readSheet(),
       };
       if (!match.rival || match.favor === match.contra)
         return notify("error", "Indica el rival y un resultado en sets sin empate.");
-      if (await app.save(() => root.Cloud.saveMatch(match), `Partido contra ${match.rival} guardado.`)) edit();
+      const save = () => (editing ? root.Cloud.correctMatch(match, before) : root.Cloud.saveMatch(match));
+      if (await app.save(save, `Partido contra ${match.rival} guardado.`)) edit();
     };
     $("template").onclick = () =>
       root.XLSX

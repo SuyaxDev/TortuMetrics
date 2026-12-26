@@ -225,15 +225,18 @@
   } catch (err) {
     return message("error", "No se ha podido cargar la configuración.", [err.message]);
   }
-  await window.Auth.start(async (account) => {
-    window.Team.init({ players: () => players, everyone: () => everyone, stats, message, save, reload });
-    await reload();
-    window.Team.show();
-    window.LiveLog.start(account.id, {
-      changed: window.Team.liveChanged,
-      reload: () => reload(true),
-      notify: message,
-    });
-    window.Team.liveReady();
-  });
+  await window.Auth.start(
+    async (account) => {
+      window.Team.init({ players: () => players, everyone: () => everyone, stats, message, save, reload });
+      await reload();
+      window.Team.show();
+      window.LiveLog.start(account.id, {
+        changed: window.Team.liveChanged,
+        reload: () => reload(true),
+        notify: message,
+      });
+      window.Team.liveReady();
+    },
+    () => message("ok", "Contraseña cambiada."),
+  );
 })();

@@ -222,6 +222,7 @@
       years.map((y) => new Option(`Temporada ${y}`, y)),
     );
     pick.value = year;
+    pick.setAttribute("aria-label", "Temporada");
     pick.onchange = () => {
       chosen = pick.value;
       player(box, p, stats, matches, actions);
@@ -273,28 +274,31 @@
         "Nota base, más lo sumado o restado en los partidos de la temporada y los ajustes del cuerpo técnico. " +
           (w ? "El peso depende de la posición." : "Todos los fundamentos pesan lo mismo."),
       ),
-      h(
-        "div",
-        "scroll",
+      Object.assign(
         h(
-          "table",
-          "",
-          cells("th", ["Fundamento", "Base", "Partidos", "Ajustes", "Nota", "Peso"]),
-          stats.map((s) => {
-            const d = grade.detail[s.key];
-            const base = p[s.key] ?? `${d.base} (sin definir)`;
-            const total = w ? all(Object.values(w)) : stats.length;
-            const weight = pct(w ? w[s.key] : 1, total);
-            return cells("td", [
-              s.label,
-              base,
-              change(d.matches),
-              change(d.manual),
-              decimal(grade.scores[s.key]),
-              weight,
-            ]);
-          }),
+          "div",
+          "scroll",
+          h(
+            "table",
+            "",
+            cells("th", ["Fundamento", "Base", "Partidos", "Ajustes", "Nota", "Peso"]),
+            stats.map((s) => {
+              const d = grade.detail[s.key];
+              const base = p[s.key] ?? `${d.base} (sin definir)`;
+              const total = w ? all(Object.values(w)) : stats.length;
+              const weight = pct(w ? w[s.key] : 1, total);
+              return cells("td", [
+                s.label,
+                base,
+                change(d.matches),
+                change(d.manual),
+                decimal(grade.scores[s.key]),
+                weight,
+              ]);
+            }),
+          ),
         ),
+        { tabIndex: 0 },
       ),
     );
 

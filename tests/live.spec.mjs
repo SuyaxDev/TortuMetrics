@@ -65,7 +65,7 @@ test("stops scoring at three sets and finishes the match", async ({ page }) => {
   // Late actions are still counted, without adding points.
   await press(page, "Saque", "Ace");
   await expectMatch(page, { favor: 3, score: [0, 0] });
-  await page.getByRole("button", { name: "Finalizar" }).click();
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(page.locator("#live")).toBeHidden();
   await expectMatch(page, { live: false, favor: 3, contra: 0, parciales: "1-0 1-0 1-0" });
 });
@@ -125,7 +125,7 @@ test("finishing keeps actions that someone else has just logged", async ({ page 
       ]),
     id,
   );
-  await page.getByRole("button", { name: "Finalizar" }).click();
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(page.locator("#live")).toBeHidden();
   await expectMatch(page, { live: false, favor: 1, jugadores: { "bruno-vidal": { saque: [1, 0, 0] } } });
 });
@@ -238,7 +238,7 @@ test("finishing closes the match for everybody", async ({ page, browser, backend
   await plusOne(other);
   // The point of the other person counts even if this screen has not shown it yet.
   await expectMatch(other, { score: [1, 0] });
-  await page.getByRole("button", { name: "Finalizar" }).click();
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(page.locator("#live")).toBeHidden();
   await expect(other.locator("#live")).toBeHidden({ timeout: 15000 });
   await expectMatch(page, { live: false, favor: 1, contra: 0, parciales: "1-0" });
@@ -302,9 +302,9 @@ test("what was logged without connection still counts if someone finishes first"
   await press(page, "Defensa", "Con continuación");
   await expect(page.locator("#live .live-alert")).toContainText("1 cambio por enviar");
   // Finishing with changes not sent is not allowed here, but another person can do it.
-  await page.getByRole("button", { name: "Finalizar" }).click();
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(page.locator("#live")).toBeVisible();
-  await other.getByRole("button", { name: "Finalizar" }).click();
+  await other.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(other.locator("#live")).toBeHidden();
   await context.unroute("**/rest/v1/**", cut);
   await expect(page.locator("#live")).toBeHidden({ timeout: 15000 });

@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Estadísticas del CV Tortugas. Acceso solo con cuenta." />
     <title>Radar del equipo</title>
+    <link rel="icon" href="icon.svg" />
     <link rel="stylesheet" href="styles.css" />
     <link
       rel="stylesheet"
@@ -18,7 +20,10 @@
         <a href="#jugadores">Jugadores</a>
         <a href="#partidos">Partidos</a>
       </nav>
-      <button id="logout" class="btn" type="button" hidden>Salir</button>
+      <div class="account">
+        <button id="password" class="btn" type="button" hidden>Contraseña</button>
+        <button id="logout" class="btn" type="button" hidden>Salir</button>
+      </div>
       <div class="actions admin-only" hidden>
         <label class="btn primary"
           >Importar CSV / Excel
@@ -36,13 +41,45 @@
         <label>Correo <input name="correo" type="email" autocomplete="username" required /></label>
         <label>Contraseña <input name="clave" type="password" autocomplete="current-password" required /></label>
         <button class="solid">Entrar</button>
+        <button id="forgot" type="button" class="plain">He olvidado mi contraseña</button>
       </form>
+      <form id="forgot-form" class="panel" hidden>
+        <h2>Recuperar el acceso</h2>
+        <p>Te enviaremos un correo con un enlace para elegir otra contraseña.</p>
+        <label>Correo de tu cuenta <input name="correo" type="email" autocomplete="username" required /></label>
+        <button class="solid">Enviar enlace</button>
+        <button id="forgot-back" type="button" class="plain">Volver</button>
+      </form>
+      <p id="forgot-sent" class="panel" role="status" hidden>
+        Si hay una cuenta con ese correo, recibirás el enlace en unos minutos. Mira también en el correo no deseado.
+      </p>
       <p id="login-error" role="alert" hidden></p>
       <section id="no-role" class="panel" hidden>
         <h2>Tu cuenta todavía no tiene acceso</h2>
         <p>Pide al cuerpo técnico que te asigne un rol y vuelve a cargar la página.</p>
       </section>
     </main>
+
+    <dialog id="password-dialog" aria-labelledby="password-title">
+      <form id="password-form">
+        <h2 id="password-title">Cambiar la contraseña</h2>
+        <label id="password-current"
+          >Contraseña actual <input name="actual" type="password" autocomplete="current-password" required
+        /></label>
+        <label
+          >Contraseña nueva <input name="nueva" type="password" autocomplete="new-password" minlength="10" required
+        /></label>
+        <label
+          >Repite la nueva <input name="repetida" type="password" autocomplete="new-password" minlength="10" required
+        /></label>
+        <p class="hint">Mínimo 10 caracteres. No uses la de otra web.</p>
+        <p id="password-error" role="alert" hidden></p>
+        <div class="row">
+          <button class="solid">Guardar contraseña</button>
+          <button id="password-cancel" type="button" class="plain">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
 
     <main id="v-equipo" class="page" hidden></main>
 
@@ -90,6 +127,9 @@
               <label>Sets rival <input name="contra" type="number" min="0" max="5" required /></label>
               <label>Parciales <input name="parciales" placeholder="25-20 22-25 25-18" /></label>
             </div>
+            <label class="check"
+              ><input name="incompleto" type="checkbox" /> Faltan acciones por anotar: avisar en la portada</label
+            >
             <p class="hint">Elige un fundamento y anota cuántas veces ha hecho cada jugador cada acción.</p>
             <div id="tabs" class="row"></div>
             <div class="scroll"><table id="sheet"></table></div>
@@ -122,8 +162,16 @@
       <main id="detail" class="detail"></main>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"
+      integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"
+      integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"
+      crossorigin="anonymous"
+    ></script>
     <script
       src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
       integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"

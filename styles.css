@@ -627,23 +627,32 @@ dialog {
   padding: 22px;
   width: min(92vw, 340px);
 }
-#login-form {
+#login-form,
+#forgot-form {
   display: grid;
   gap: 12px;
   max-width: 340px;
   margin: 8vh auto 0;
 }
-#login-form label {
+#login-form label,
+#forgot-form label {
   display: grid;
 }
-#login-form input {
+#login-form input,
+#forgot-form input,
+#password-form input {
   background: var(--bg);
   color: var(--ink);
   padding: 7px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-#login-error {
+#forgot-sent {
+  max-width: 340px;
+  margin: 16px auto 0;
+}
+#login-error,
+#password-error {
   color: #ff8a8a;
   text-align: center;
 }
@@ -1168,4 +1177,42 @@ a.plain {
 .recent .line small {
   display: block;
   color: var(--muted);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  width: auto;
+}
+#incomplete .line {
+  align-items: center;
+  margin-top: 8px;
+}
+#password-form {
+  display: grid;
+  gap: 14px;
+}
+#password-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.account {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .topbar h1 {
+    letter-spacing: 0.04em;
+  }
+  .topbar nav {
+    order: 1;
+    width: 100%;
+  }
+  .topbar .actions {
+    order: 2;
+  }
 }

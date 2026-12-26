@@ -18,25 +18,28 @@
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "—");
   const sum = (list) => (list || []).reduce((a, b) => a + b, 0);
   const table = (head, rows) =>
-    h(
-      "div",
-      "scroll",
+    Object.assign(
       h(
-        "table",
-        "",
+        "div",
+        "scroll",
         h(
-          "tr",
+          "table",
           "",
-          head.map((x) => h("th", "", x)),
-        ),
-        rows.map((r) =>
           h(
             "tr",
             "",
-            r.map((x) => h("td", "", String(x))),
+            head.map((x) => h("th", "", x)),
+          ),
+          rows.map((r) =>
+            h(
+              "tr",
+              "",
+              r.map((x) => h("td", "", String(x))),
+            ),
           ),
         ),
       ),
+      { tabIndex: 0 },
     );
   let selected = null,
     openId = null;
@@ -62,6 +65,7 @@
 
   function render(box, match, ctx) {
     const { players, stats, readOnly } = ctx,
+      later = !match.live, // completing a finished match: only actions, the result does not change
       A = root.Importer.ACTIONS;
     if (!readOnly && openId !== match.id) {
       openId = match.id;
@@ -88,13 +92,14 @@
           { disabled: over },
         ),
       );
+    const waiting = ctx.waiting
+      ? h("p", "live-alert", `Sin conexión · ${ctx.waiting} ${ctx.waiting === 1 ? "cambio" : "cambios"} por enviar`)
+      : null;
     const board = h(
       "section",
       "panel board-live",
       h("p", "", `SET ${sets.length + 1} · Sets ${match.favor} – ${match.contra}`),
-      ctx.waiting
-        ? h("p", "live-alert", `Sin conexión · ${ctx.waiting} ${ctx.waiting === 1 ? "cambio" : "cambios"} por enviar`)
-        : null,
+      waiting,
       match.dispute
         ? h(
             "p",
@@ -198,7 +203,9 @@
               const b2 = btn(label, `act ${value > 0 ? "good" : value < 0 ? "bad" : ""}`, () =>
                 change(
                   { kind: "action", player_id: selected, skill: s.key, action_index: i },
-                  ...(!over && ENDS[s.key]?.[i] !== undefined ? [{ kind: "point", won: ENDS[s.key][i] }] : []),
+                  ...(!later && !over && ENDS[s.key]?.[i] !== undefined
+                    ? [{ kind: "point", won: ENDS[s.key][i] }]
+                    : []),
                 ),
               );
               b2.disabled = !selected;
@@ -293,7 +300,9 @@
                 "chip live-chip",
                 `En juego · Set ${sets.length + 1} · Sets ${match.favor} – ${match.contra} · R${match.rotation} · Saca ${match.serving ? "CV Tortugas" : match.rival}`,
               )
-            : "Finalizado",
+            : match.incompleto
+              ? "Finalizado · Faltan acciones por anotar"
+              : "Finalizado",
         ),
         h(
           "div",
@@ -370,11 +379,12 @@
       h(
         "div",
         "row no-print",
-        btn("Borrar", "plain", ctx.remove),
+        later ? btn("Cerrar", "plain", ctx.close) : btn("Borrar", "plain", ctx.remove),
         btn("PDF", "plain", () => print()),
         btn("Excel", "plain", excel),
         btn("MVP", "plain", mvp),
-        btn("Finalizar", "solid", ctx.finish),
+        later ? null : btn("Finalizar incompleto", "plain", () => ctx.finish(true)),
+        later ? btn("Marcar como completo", "solid", ctx.complete) : btn("Finalizar", "solid", () => ctx.finish(false)),
       ),
     );
     function mvp() {
@@ -409,14 +419,29 @@
           ),
         ),
     );
+    // Built only when used: it takes the connection notice out of the scoreboard.
+    const missing = () =>
+      h(
+        "section",
+        "panel board-live",
+        h("p", "", `Partido finalizado ${match.favor}–${match.contra} · Completando acciones`),
+        waiting,
+        h("p", "hint", "Lo que anotes aquí no cambia el marcador. Para corregir el resultado, usa Editar."),
+      );
     box.replaceChildren(
       head,
-      board,
+      later ? missing() : board,
       h(
         "div",
         "live-grid",
-        h("div", "column no-print", rotation, picker, actions, recent),
-        h("div", "column", resume, rotations, h("section", "panel", h("h3", "", "Notas del partido"), notes)),
+        h("div", "column no-print", later ? null : rotation, picker, actions, recent),
+        h(
+          "div",
+          "column",
+          resume,
+          match.rallies?.length || !later ? rotations : null,
+          h("section", "panel", h("h3", "", "Notas del partido"), notes),
+        ),
       ),
     );
   }

@@ -43,11 +43,11 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                         |
 | T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                     |
 | T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Hecha                                                                      |
-| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Hecha; falta ejecutar la tercera migración y probar con varios móviles     |
-| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                  |
-| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Pendiente                                                                  |
+| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Hecha; falta probar con varios móviles                                     |
+| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Hecha                                                                      |
+| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Preparada; falta publicarla y probar cada rol                              |
 | T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
-| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Pendiente                                                                  |
+| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Hecha; falta configurar el correo en Supabase                              |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -71,7 +71,8 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 - **Pesos por posición (T6).** Están en `js/notas.js`, sin pesos para «Universal», que promedia todo por igual. Falta que el cuerpo técnico los revise.
 - **Nota base (decidido el 26/12/2026):** una sola por jugador, sin una distinta para cada temporada.
-- **Plan de Vercel (T10).** Comprobar los límites del plan gratuito con varios colaboradores. El de Supabase se pausa tras una semana sin actividad y no incluye copias automáticas (T13).
+- **Plan de Vercel (T10).** El gratuito es solo para uso personal o no comercial: el club debe valorar si encaja.
+- **Vistas previas (T10).** Lo acordado era tenerlas con datos ficticios. Eso exige un segundo proyecto de Supabase, así que por ahora están desactivadas. Los cambios se comprueban con `npm test`.
 
 ### Limitaciones de la versión actual
 
@@ -80,7 +81,8 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 - Si alguien sin conexión se salta un punto, sus puntos siguientes no coincidirán con los de los demás y habrá que corregir el marcador.
 - Sin conexión se puede seguir anotando, pero no abrir la web. Lo pendiente se envía al volver a abrirla con conexión, en el mismo navegador y con la misma cuenta.
 - Lo que no es el directo no se guarda sin conexión; la web avisa.
-- Las cuentas y contraseñas se gestionan desde el panel de Supabase (T14).
+- Las cuentas y los roles se crean desde el panel de Supabase.
+- Para recuperar una contraseña olvidada hace falta configurar un correo propio en Supabase.
 - «Descargar copia» no incluye las fotos ni las cuentas. Las copias automáticas sí (T13).
 - Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
 - «Descargar copia» no incluye los apuntes sobre jugadores. Las copias automáticas sí.
@@ -91,9 +93,14 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Partidos incompletos (T12): aviso en la portada, y se completan después entre varios sin cambiar el marcador. Corregir un partido en el formulario conserva lo que otra persona haya anotado mientras tanto.
+- Contraseñas (T14): se pueden cambiar desde la web y recuperar con un enlace por correo. Probado con un Supabase simulado, sin enviar correos reales.
+- Preparada la publicación en Vercel (T10): `vercel.json` con cabeceras de seguridad, y guía `docs/puesta-en-marcha.md` con cuentas, correo, pruebas y copias.
+- Lighthouse en local, en la pantalla de acceso: rendimiento 99, accesibilidad 100 y buenas prácticas 100. SEO baja a 60 a propósito, porque la web pide no aparecer en buscadores. Corregidos tres fallos de accesibilidad en las demás pantallas.
+- Ejecutada la tercera migración en Supabase.
 - Directo entre varios anotadores (T9). Un punto anotado por dos personas cuenta una vez y, si no coinciden, la pantalla lo avisa. «Últimas anotaciones» muestra quién anotó cada cosa y permite anularla. «Deshacer» solo quita lo propio.
 - Lo anotado sin conexión se conserva aunque se cierre la página, y cuenta aunque otra persona finalice antes el partido.
-- Tercera migración, `20261227000000_several_loggers.sql`: **falta ejecutarla en Supabase**. Comprobado en local que las copias automáticas siguen funcionando con ella.
+- Tercera migración, `20261227000000_several_loggers.sql`. Comprobado en local que las copias automáticas siguen funcionando con ella.
 - Probado con dos cuentas a la vez y datos ficticios, en escritorio y móvil. Sin probar con móviles reales ni en el proyecto de Supabase.
 - Apuntes privados en la ficha del jugador (T8): añadir, editar y borrar, con fecha y autor. Los comentarios importados de la columna `nota` aparecen ahí.
 - Las notas tácticas se pueden leer y cambiar también con el partido terminado.
