@@ -87,7 +87,7 @@ test("staff can set base grades and training adjustments", async ({ page }) => {
   await page.reload();
   await expect(row(page, "Defensa")).toContainText("77,5");
   await page.getByRole("button", { name: "Salir" }).click();
-  await expect(page.getByLabel("Correo")).toBeVisible();
+  await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
   await signIn(page, "player");
   await expect(row(page, "Defensa")).toContainText("77,5");
   await expect(page.locator(".staff")).toHaveCount(0);

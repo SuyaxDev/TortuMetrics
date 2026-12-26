@@ -19,6 +19,10 @@ const ACCOUNTS = {
   "norole@example.test": USER.noRole,
 };
 const PASSWORD = "test-password";
+// The headers Vercel adds, so the tests fail if the security policy blocks something the web needs.
+const HEADERS = Object.fromEntries(
+  JSON.parse(readFileSync("vercel.json", "utf8")).headers[0].headers.map((h) => [h.key.toLowerCase(), h.value]),
+);
 const DEMO = JSON.parse(readFileSync("data/players.json", "utf8")).players;
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -163,9 +167,13 @@ export const test = base.extend({
   },
   // Connects a browser context to the local database. Set backend.offline to cut the connection.
   backend: async ({ db }, use) => {
-    const state = { offline: false, requests: [], files: new Set() };
-    state.connect = (context) =>
-      context.route(`${SUPABASE}/**`, async (route) => {
+    const state = { offline: false, requests: [], files: new Set(), passwords: {} };
+    state.connect = async (context) => {
+      await context.route(/^http:\/\/localhost:\d+\/(\?.*)?$/, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, headers: { ...response.headers(), ...HEADERS } });
+      });
+      await context.route(`${SUPABASE}/**`, async (route) => {
         const request = route.request(),
           path = new URL(request.url()).pathname;
         if (state.offline) return route.abort("internetdisconnected");
@@ -181,7 +189,7 @@ export const test = base.extend({
         if (path === "/auth/v1/token") {
           const { email, password } = request.postDataJSON();
           const id = ACCOUNTS[email];
-          if (!id || password !== PASSWORD)
+          if (!id || password !== (state.passwords[id] ?? PASSWORD))
             return json(400, { code: "invalid_credentials", message: "Invalid login credentials" });
           return json(200, {
             access_token: tokenFor(id),
@@ -190,6 +198,15 @@ export const test = base.extend({
             expires_in: 3600,
             user: { id, email },
           });
+        }
+        if (path === "/auth/v1/recover") {
+          state.recovery = { ...request.postDataJSON(), to: new URL(request.url()).searchParams.get("redirect_to") };
+          return json(200, {});
+        }
+        if (path === "/auth/v1/user") {
+          const id = userOf(request);
+          if (request.method() === "PUT") state.passwords[id] = request.postDataJSON().password;
+          return json(200, { id, email: Object.keys(ACCOUNTS).find((k) => ACCOUNTS[k] === id) });
         }
         if (path === "/auth/v1/logout") return json(204, null);
         if (path.startsWith("/storage/v1/object/sign/photos/"))
@@ -204,6 +221,7 @@ export const test = base.extend({
           return json(err.code === "42501" ? 403 : 400, { code: err.code ?? "XX000", message: err.message });
         }
       });
+    };
     await use(state);
   },
   context: async ({ context, backend }, use) => {
@@ -213,6 +231,7 @@ export const test = base.extend({
   page: async ({ page }, use) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => /Content Security Policy|integrity/i.test(m.text()) && errors.push(m.text()));
     page.on("dialog", (d) => d.accept());
     await use(page);
     expect(errors).toEqual([]);
@@ -220,9 +239,13 @@ export const test = base.extend({
 });
 export { expect };
 
+// What the link of a recovery email opens.
+export const recoveryLink = (who = "staff") =>
+  `/#access_token=${tokenFor(ACCOUNTS[`${who}@example.test`])}&expires_in=3600&refresh_token=r&token_type=bearer&type=recovery`;
+
 export async function signIn(page, who = "staff", password = PASSWORD) {
-  await page.getByLabel("Correo").fill(`${who}@example.test`);
-  await page.getByLabel("Contraseña").fill(password);
+  await page.getByLabel("Correo", { exact: true }).fill(`${who}@example.test`);
+  await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 

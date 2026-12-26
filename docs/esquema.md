@@ -99,7 +99,7 @@ Las fotos no están en las tablas, sino en un almacén privado. `players.foto` s
 | Apuntes solo para técnicos              | Tablas propias, sin permiso de lectura para los jugadores                                                |
 | Sin cuenta no se ve nada                | Los visitantes no tienen permiso sobre ninguna tabla                                                     |
 
-La web ya usa el esquema para las cuentas, la plantilla, los partidos, el directo y los apuntes. Falta el aviso de partidos incompletos: está en el [CHANGELOG](../CHANGELOG.md).
+La web ya usa todo el esquema.
 
 **¿Cabe en el plan gratuito?** Suponiendo unas 1.000 filas por partido y 30 partidos, son 30.000 filas por temporada. En una prueba local ocuparon unos 4 MB de los 500 disponibles.
 

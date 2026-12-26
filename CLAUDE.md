@@ -61,9 +61,9 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 
 ## Estado y destino
 
-- **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo entre varios anotadores y tarjeta MVP.
-- **Acordado, aún sin construir:** partidos incompletos y publicación en Vercel.
-- **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio.
+- **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo entre varios anotadores, partidos incompletos y tarjeta MVP.
+- **Pendiente:** publicar en Vercel y probar con cuentas y móviles reales ([docs/puesta-en-marcha.md](docs/puesta-en-marcha.md)).
+- **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio. Solo se publica `main`; las demás ramas no, porque usarían los datos reales.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
 
@@ -92,9 +92,11 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 
 **Cómo se guarda:** todo pasa por `Cloud`. Tras guardar, `reload()` (`app.js`) vuelve a leer la base de datos y repinta. El directo es la excepción: pasa por `LiveLog`, que cambia la pantalla al momento, guarda lo pendiente en `localStorage`, lo envía en orden y cada 2 segundos trae lo de los demás.
 
-**Directo entre varios:** el partido se reconstruye siempre desde sus acciones (`Events`), y el resultado no puede depender del orden en que lleguen. Cada punto lleva su set y su número de jugada (`rally`): dos puntos con el mismo número son la misma jugada y cuentan una vez. No repintes `#live` directamente: usa `paintLive()`, que espera si alguien está pulsando o escribiendo.
+**Directo entre varios:** el partido se reconstruye siempre desde sus acciones (`Events`), y el resultado no puede depender del orden en que lleguen. Cada punto lleva su set y su número de jugada (`rally`): dos puntos con el mismo número son la misma jugada y cuentan una vez. No repintes `#live` directamente: usa `paintLive()`, que espera si alguien está pulsando o escribiendo. Un partido con `incompleto: true` se completa con la misma pantalla, pero sus acciones no suman puntos ni cambian el resultado.
 
 `data/players.json` y `data/players.js` contienen lo mismo: si cambias uno, cambia el otro. La web solo usa sus fundamentos (`stats`); los jugadores ficticios son para las pruebas. PapaParse, SheetJS y el cliente de Supabase se cargan desde CDN con versión fija, así que hace falta internet. Si actualizas el de Supabase, cambia también su `integrity`.
+
+**Seguridad del navegador:** `vercel.json` limita de dónde se cargan scripts y a dónde se conecta la web (`Content-Security-Policy`). Si añades un servicio externo, añádelo ahí. Las pruebas aplican esas mismas cabeceras y fallan si algo queda bloqueado.
 
 **Pruebas:** `tests/support/` sustituye a Supabase por un PostgreSQL local con las migraciones reales, así que se prueban los permisos de verdad sin tocar el proyecto. Si `cloud.js` empieza a usar otro tipo de consulta, amplía `tests/support/supabase.mjs`. **`npm start`, en cambio, usa la base de datos real:** no hagas pruebas ahí.
 

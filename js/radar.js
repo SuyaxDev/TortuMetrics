@@ -85,6 +85,7 @@
         r: 16,
         class: "r-hit",
         tabindex: 0,
+        role: "img",
         "aria-label": value === null ? `${s.label}: sin datos` : `${s.label}: ${value} de 100, nota ${grade}`,
       });
 

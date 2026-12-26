@@ -56,6 +56,7 @@
     const m = { v: 3, id, fecha, rival, lugar, favor: 0, contra: 0, parciales: "", jugadores: {}, nombres: {} };
     Object.assign(m, { sets: [], score: [0, 0], rotation: 1, serving: true, rallies: [] });
     Object.assign(m, { live, notas: note ?? "" });
+    if (status === "incomplete") m.incompleto = true; // finished, but there are actions still to log
     actions.forEach(([player, skill, index, amount]) => {
       const counts = ((m.jugadores[player] ||= {})[skill] ||= root.Importer.ACTIONS[skill].map(() => 0));
       counts[index] = (counts[index] || 0) + amount;

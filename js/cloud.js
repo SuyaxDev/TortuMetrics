@@ -2,6 +2,11 @@
 (function (root) {
   const PHOTO_HOURS = 24; // how long a photo link works
   const PAGE = 1000; // most rows Supabase returns at once
+  // Links sent by email open the web with the session, or with an error, after the #.
+  const link = new URLSearchParams(location.hash.slice(1));
+  const linkFailed = link.has("error_code");
+  let choosing = ["recovery", "invite"].includes(link.get("type")) && link.has("access_token");
+  if (linkFailed) history.replaceState(null, "", location.pathname);
   const client = root.supabase?.createClient(root.CONFIG.url, root.CONFIG.key);
   const FIELDS = ["id", "nombre", "dorsal", "posicion", "foto", "nota"];
   const SKILLS = Object.keys(root.Importer.ACTIONS);
@@ -45,7 +50,7 @@
     const { error } = await client.auth.signInWithPassword({ email, password });
     if (!error) return;
     if (error.code === "invalid_credentials") throw new Error("Correo o contraseña incorrectos.");
-    throw new Error(error.status ? error.message : "No hay conexión con la base de datos.");
+    throw authError(error);
   }
   // null without session; role is null while the staff has not given one to the account.
   async function account() {
@@ -53,6 +58,39 @@
     if (!data?.session) return null;
     const rows = await ask(client.from("profiles").select("role").eq("user_id", data.session.user.id));
     return { id: data.session.user.id, role: rows[0]?.role ?? null };
+  }
+  function authError(error) {
+    const texts = {
+      weak_password: "Esa contraseña es demasiado fácil. Prueba con una más larga.",
+      same_password: "La contraseña nueva tiene que ser distinta de la actual.",
+      over_email_send_rate_limit: "Se han pedido demasiados correos. Espera un rato y vuelve a intentarlo.",
+      over_request_rate_limit: "Demasiados intentos. Espera unos minutos.",
+      email_address_not_authorized: "El envío de correos no está configurado. Avisa al cuerpo técnico.",
+    };
+    return new Error(texts[error.code] ?? (error.status ? error.message : "No hay conexión con la base de datos."));
+  }
+  // Sends an email with a link that opens this page to choose another password.
+  async function requestPassword(email) {
+    if (!client) throw new Error("No se ha podido cargar la conexión. Revisa internet y recarga la página.");
+    const redirectTo = location.origin + location.pathname;
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw authError(error);
+  }
+  // current is only missing when the account comes from the link of an email.
+  async function changePassword(next, current) {
+    if (current !== undefined) {
+      const { data } = await client.auth.getSession();
+      const email = data.session?.user.email;
+      const { error } = await client.auth.signInWithPassword({ email, password: current });
+      if (error?.code === "invalid_credentials") throw new Error("La contraseña actual no es correcta.");
+      if (error) throw authError(error);
+    }
+    const { error } = await client.auth.updateUser({
+      password: next,
+      ...(current === undefined ? {} : { current_password: current }),
+    });
+    if (error) throw authError(error);
+    choosing = false;
   }
   async function signOut() {
     const { error } = await client.auth.signOut({ scope: "local" });
@@ -130,7 +168,7 @@
     fecha: m.fecha,
     rival: m.rival,
     lugar: m.lugar || "Local",
-    status: m.live ? "live" : "complete",
+    status: m.live ? "live" : m.incompleto ? "incomplete" : "complete",
     favor: m.favor,
     contra: m.contra,
     parciales: m.parciales ?? "",
@@ -167,10 +205,34 @@
     ask(client.rpc("save_squad", { p_players: (await storePhotos(players)).map(clean) }));
   const saveMatch = (m) => ask(client.rpc("save_match", { p_match: matchRow(m), p_actions: root.Events.actionsOf(m) }));
   // Only the result, and only once if two people finish at the same time.
-  const finishMatch = ({ id, favor, contra, parciales }) =>
+  const finishMatch = ({ id, favor, contra, parciales, incompleto }) =>
     changed(
-      client.from("matches").update({ status: "complete", favor, contra, parciales }).eq("id", id).eq("status", "live"),
+      client
+        .from("matches")
+        .update({ status: incompleto ? "incomplete" : "complete", favor, contra, parciales })
+        .eq("id", id)
+        .eq("status", "live"),
     );
+  const completeMatch = (id) =>
+    changed(client.from("matches").update({ status: "complete" }).eq("id", id).eq("status", "incomplete"));
+  // Saves a match corrected in the form. What others have logged since it was opened stays.
+  async function correctMatch(m, before) {
+    const [record] = await ask(client.from("match_records").select("*").eq("id", m.id));
+    if (!record) throw new Error("Este partido ya no existe.");
+    const now = root.Events.fromRecord(record, names).jugadores,
+      jugadores = {};
+    const ids = new Set([now, before, m.jugadores].flatMap(Object.keys));
+    ids.forEach((id) =>
+      SKILLS.forEach((skill) => {
+        const at = (list, i) => list[id]?.[skill]?.[i] || 0;
+        const counts = root.Importer.ACTIONS[skill].map((_, i) =>
+          at(m.jugadores, i) === at(before, i) ? at(now, i) : at(m.jugadores, i),
+        );
+        if (counts.some(Boolean)) (jugadores[id] ||= {})[skill] = counts;
+      }),
+    );
+    await saveMatch({ ...m, jugadores });
+  }
   const removeMatch = (id) => changed(client.from("matches").delete().eq("id", id));
   const addAdjustment = (a) =>
     ask(
@@ -221,6 +283,8 @@
     }
   }
   const liveIds = async () => (await ask(client.from("matches").select("id").eq("status", "live"))).map((m) => m.id);
+  const isIncomplete = async (id) =>
+    (await ask(client.from("matches").select("status").eq("id", id)))[0]?.status === "incomplete";
   const matchNote = async (matchId) =>
     (await ask(client.from("match_notes").select("texto").eq("match_id", matchId)))[0]?.texto ?? "";
 
@@ -241,6 +305,10 @@
   root.Cloud = {
     signIn,
     signOut,
+    requestPassword,
+    changePassword,
+    choosingPassword: () => choosing,
+    linkFailed,
     onSignOut,
     account,
     load,
@@ -253,6 +321,9 @@
     saveSquad,
     saveMatch,
     finishMatch,
+    completeMatch,
+    correctMatch,
+    isIncomplete,
     removeMatch,
     addAdjustment,
     removeAdjustment,

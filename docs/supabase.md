@@ -57,7 +57,7 @@ Cada archivo se ejecuta una sola vez. Si repites uno, dará un error de que algo
    from public.profiles p join auth.users u on u.id = p.user_id;
    ```
 
-Para añadir a otra persona, repite los pasos con su correo y usa `'staff'` o `'player'`. Una cuenta sin rol puede iniciar sesión, pero no ve nada.
+Para añadir al resto del equipo, sigue [Crear las cuentas](puesta-en-marcha.md#4-crear-las-cuentas). Una cuenta sin rol puede iniciar sesión, pero no ve nada.
 
 ### 4. Entrar y cargar la plantilla
 
@@ -85,7 +85,7 @@ where user_id = (select id from auth.users where email = 'persona@correo.com');
 
 **Quitar el acceso:** borra al usuario en **Authentication → Users**. Los partidos que anotó se conservan.
 
-**Cambiar una contraseña olvidada:** la web todavía no lo permite. Hazlo desde **Authentication → Users**.
+**Cambiar la contraseña:** cada persona puede hacerlo en la web, con el botón **Contraseña**. Si la ha olvidado, con **He olvidado mi contraseña**, siempre que esté [configurado el correo](puesta-en-marcha.md#3-configurar-el-correo).
 
 **Dar de baja a un jugador:** importa la plantilla sin esa persona, o pon `active` a `false` en la tabla `players`. No borres la fila: la base de datos lo impide si tiene acciones anotadas, para no perder el historial.
 
@@ -99,6 +99,13 @@ Cada persona entra con su propia cuenta de técnico. Una empieza el partido y a 
 2. **El marcador es común.** Si dos personas dan el mismo punto a la vez, cuenta una sola vez. Si se lo dan a equipos distintos, sale un aviso y hay que anular el equivocado en **Últimas anotaciones**.
 3. **Sin conexión se puede seguir anotando.** No cierres la sesión ni borres los datos del navegador hasta que desaparezca el aviso de cambios por enviar. Si cierras la página, ábrela después con conexión en el mismo móvil y se enviarán.
 4. **Finaliza una sola persona,** cuando nadie tenga cambios por enviar. El partido se cierra para todos.
+
+### Completar un partido más tarde
+
+- **Marcarlo:** pulsa **Finalizar incompleto** al acabar el directo, o marca «Faltan acciones por anotar» al añadirlo a mano o desde Excel.
+- **Completarlo:** pulsa **Completar** en la portada o en **Partidos**. Se anota igual que en directo, también entre varios, pero sin cambiar el marcador.
+- **Terminar:** pulsa **Marcar como completo**. Mientras tanto, las notas usan lo anotado hasta ese momento.
+- **Corregir el resultado o un recuento:** usa **Editar**. Si otra persona ha anotado algo mientras tanto, se conserva.
 
 ## Cómo funcionan los permisos
 

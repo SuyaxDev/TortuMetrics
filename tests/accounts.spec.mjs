@@ -1,8 +1,8 @@
-import { test, expect, signIn, stored } from "./support/supabase.mjs";
+import { test, expect, recoveryLink, signIn, stored } from "./support/supabase.mjs";
 
 test("nothing is visible or requested without an account", async ({ page, backend }) => {
   await page.goto("/#jugadores");
-  await expect(page.getByLabel("Correo")).toBeVisible();
+  await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Equipo" })).toBeHidden();
   await expect(page.locator("body")).not.toContainText("Álex Moreno");
   await signIn(page, "staff", "wrong");
@@ -16,7 +16,7 @@ test("an account without role is told to ask for one", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Tu cuenta todavía no tiene acceso" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Equipo" })).toBeHidden();
   await page.getByRole("button", { name: "Salir" }).click();
-  await expect(page.getByLabel("Correo")).toBeVisible();
+  await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
 });
 
 test("players see the team and the database rejects their changes", async ({ page }) => {
@@ -55,7 +55,7 @@ test("the session survives a reload and ends with Salir", async ({ page }) => {
   await page.reload();
   await expect(page.locator("#roster li")).toHaveCount(18);
   await page.getByRole("button", { name: "Salir" }).click();
-  await expect(page.getByLabel("Correo")).toBeVisible();
+  await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
   await expect(page.locator("body")).not.toContainText("Álex Moreno");
 });
 
@@ -164,4 +164,60 @@ test("a save that fails is reported and the form is kept", async ({ page, backen
   await page.getByRole("button", { name: "Guardar partido" }).click();
   await expect(page.locator("#matches")).toContainText("Rival A");
   expect((await stored(page)).matches).toHaveLength(1);
+});
+
+const fillPassword = async (page, next, repeated = next, current) => {
+  const form = page.locator("#password-form");
+  if (current) await form.getByLabel("Contraseña actual").fill(current);
+  await form.getByLabel("Contraseña nueva").fill(next);
+  await form.getByLabel("Repite la nueva").fill(repeated);
+  await form.getByRole("button", { name: "Guardar contraseña" }).click();
+};
+
+test("the password can be changed, knowing the current one", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page, "player");
+  await page.getByRole("button", { name: "Contraseña", exact: true }).click();
+  const error = page.locator("#password-error");
+  await fillPassword(page, "una-clave-nueva", "otra-distinta", "test-password");
+  await expect(error).toHaveText("Las dos contraseñas nuevas no coinciden.");
+  await fillPassword(page, "una-clave-nueva", "una-clave-nueva", "mal");
+  await expect(error).toHaveText("La contraseña actual no es correcta.");
+  await fillPassword(page, "una-clave-nueva", "una-clave-nueva", "test-password");
+  await expect(page.locator("#message")).toContainText("Contraseña cambiada.");
+  await page.getByRole("button", { name: "Salir" }).click();
+  await signIn(page, "player");
+  await expect(page.getByRole("alert")).toHaveText("Correo o contraseña incorrectos.");
+  await signIn(page, "player", "una-clave-nueva");
+  await expect(page.getByRole("link", { name: "Equipo" })).toBeVisible();
+});
+
+test("a forgotten password is recovered with the link of an email", async ({ page, backend, baseURL }) => {
+  await page.goto("/");
+  await page.getByLabel("Correo", { exact: true }).fill("staff@example.test");
+  await page.getByRole("button", { name: "He olvidado mi contraseña" }).click();
+  await expect(page.getByLabel("Correo de tu cuenta")).toHaveValue("staff@example.test");
+  await page.getByRole("button", { name: "Enviar enlace" }).click();
+  await expect(page.locator("#forgot-sent")).toContainText("Si hay una cuenta con ese correo");
+  expect(backend.recovery).toMatchObject({ email: "staff@example.test", to: `${baseURL}/` });
+
+  await page.goto("about:blank");
+  await page.goto(recoveryLink());
+  await expect(page.getByRole("heading", { name: "Elige tu contraseña" })).toBeVisible();
+  // Nothing of the team until there is a new password.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Elige tu contraseña" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Álex Moreno");
+  expect(page.url()).not.toContain("access_token");
+  await fillPassword(page, "una-clave-nueva");
+  await expect(page.getByRole("link", { name: "Equipo" })).toBeVisible();
+  await page.getByRole("button", { name: "Salir" }).click();
+  await signIn(page, "staff", "una-clave-nueva");
+  await expect(page.getByRole("link", { name: "Equipo" })).toBeVisible();
+});
+
+test("an expired link explains what to do", async ({ page }) => {
+  await page.goto("/#error=access_denied&error_code=otp_expired&error_description=x");
+  await expect(page.getByRole("alert")).toContainText("ha caducado");
+  await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
 });
