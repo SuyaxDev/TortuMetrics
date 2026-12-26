@@ -49,38 +49,28 @@ El correo incluido en Supabase [solo llega a quien es miembro del proyecto en Su
 
 La contraseña de aplicación solo se escribe en Supabase. No la guardes en el repositorio ni la envíes por chat.
 
-**Si no configuras el correo,** todo lo demás funciona, pero quien olvide su contraseña no podrá recuperarla: tendrás que borrar su usuario y crearlo otra vez.
+**Si no configuras el correo,** todo lo demás funciona, pero quien olvide su contraseña no podrá recuperarla: tendrás que borrar su usuario y crearlo otra vez. Tampoco podrán crearse cuentas nuevas desde la web.
 
 ## 4. Crear las cuentas
 
-Comprueba antes que en **Authentication** está desactivado **Allow new users to sign up**.
+Cada persona crea la suya con el enlace de invitación y entra como **jugador**. Después, tú das el rol de técnico a quien corresponda.
 
-1. En **Authentication → Users**, pulsa **Add user → Create new user**. Escribe el correo de la persona, una contraseña larga al azar y marca **Auto Confirm User**.
-2. Repítelo con cada persona.
-3. En **SQL Editor**, da el rol a todas a la vez. Cambia los correos y los nombres, y usa `staff` para el cuerpo técnico y `player` para los jugadores:
+**Una sola vez:**
 
-   ```sql
-   insert into public.profiles (user_id, role, display_name)
-   select u.id, x.role, x.name
-   from (values
-     ('tecnica@correo.com', 'staff', 'Nombre que firma los apuntes'),
-     ('jugador1@correo.com', 'player', 'Nombre'),
-     ('jugador2@correo.com', 'player', 'Nombre')
-   ) as x(email, role, name)
-   join auth.users u on u.email = lower(x.email)
-   on conflict (user_id) do update set role = excluded.role, display_name = excluded.display_name;
-   ```
+1. En Supabase, ejecuta `20261228000000_self_registration.sql` en **SQL Editor**.
+2. En **Authentication**, dentro de los ajustes de inicio de sesión, activa **Allow new users to sign up** y deja activado **Confirm email**. Hace falta el correo del paso 3.
 
-4. Comprueba el resultado. Quien salga sin rol tiene el correo mal escrito en el paso anterior:
+**Para invitar:**
 
-   ```sql
-   select u.email, p.role, p.display_name
-   from auth.users u left join public.profiles p on p.user_id = u.id order by p.role, u.email;
-   ```
+1. Entra en la web con tu cuenta de técnico y abre **Jugadores → Cuentas**.
+2. Pulsa **Copiar invitación** y envía el enlace solo al equipo, por ejemplo en el grupo de WhatsApp. Lleva dentro el código del equipo.
+3. Cada persona escribe su nombre, su correo y una contraseña, y confirma con el enlace que le llega por correo.
 
-5. Envía a cada persona la dirección de la web y dile que pulse **He olvidado mi contraseña** para elegir la suya. Así nadie tiene que enviar contraseñas. Hazlo por tandas: con correo propio, Supabase permite al principio 30 envíos por hora.
+Hazlo por tandas: con correo propio, Supabase permite al principio 30 envíos por hora.
 
-Sin correo propio, da a cada persona su contraseña en mano y pídele que la cambie con el botón **Contraseña** al entrar.
+**Para cambiar un rol:** en **Jugadores → Cuentas**, elígelo junto al nombre. Comprueba que el correo es de quien dice ser antes de dar acceso de técnico.
+
+**Si el enlace sale del equipo,** pulsa **Cambiar código**. Las invitaciones anteriores dejan de valer, y quien ya tiene acceso lo conserva. A quien no deba estar, ponle **Sin acceso**.
 
 ## 5. Probar que todo funciona
 
@@ -89,6 +79,7 @@ Usa un partido inventado, con rival `PRUEBA`, y bórralo al final. Descarga ante
 **Con una cuenta de técnico, en el móvil A:**
 
 - [ ] Entra, cambia la contraseña y vuelve a entrar con la nueva.
+- [ ] En **Jugadores → Cuentas**, copia la invitación, crea con ella la cuenta de un jugador y comprueba que aparece en la lista.
 - [ ] En **Jugadores** está la plantilla real. Pon una foto, una nota base y un apunte.
 - [ ] En **Partidos**, empieza un partido en directo contra `PRUEBA`.
 

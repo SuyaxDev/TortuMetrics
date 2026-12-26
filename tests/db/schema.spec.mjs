@@ -166,3 +166,50 @@ test("every change of an event gets a higher number", async () => {
     as("staff", "insert into public.match_events (match_id, kind, won, rally) values ('m1', 'point', true, 0)"),
   ).rejects.toThrow(/check/);
 });
+
+test("joining needs the code and only gives the role of player", async () => {
+  const join = async (who, code) =>
+    (await as(who, "select public.join_team($1, '  Persona Nueva ') as role", [code])).rows[0].role;
+  const { code } = (await as("staff", "select public.team_accounts() as r")).rows[0].r;
+  expect(code).toMatch(/^[0-9A-F]{10}$/);
+  for (const wrong of ["", "0000000000", null]) expect(await join("noRole", wrong)).toBeNull();
+  expect(await count("noRole", "public.players")).toBe(0);
+  expect(await join("noRole", ` ${code.slice(0, 5).toLowerCase()}-${code.slice(5)}`)).toBe("player");
+  expect((await as("noRole", "select role, display_name from public.profiles")).rows).toEqual([
+    { role: "player", display_name: "Persona Nueva" },
+  ]);
+  expect(await count("noRole", "public.players")).toBe(1);
+  expect(await count("noRole", "public.player_notes")).toBe(0);
+  // It does not change the role of anybody.
+  expect(await join("staff", code)).toBe("staff");
+  await expect(as("visitor", "select public.join_team('x', 'x')")).rejects.toThrow(DENIED);
+});
+
+test("only the staff manages accounts, and never their own role", async () => {
+  const set = (who, target, role) => as(who, "select public.set_role($1, $2)", [USER[target], role]);
+  for (const who of ["player", "visitor"])
+    for (const sql of [
+      "select public.team_accounts()",
+      "select public.renew_team_code()",
+      `select public.set_role('${USER.player}', 'staff')`,
+      "select * from private.team",
+      "select private.random_code()",
+    ])
+      await expect(as(who, sql), `${who}: ${sql}`).rejects.toThrow();
+  await expect(as("staff", "select * from private.team")).rejects.toThrow(DENIED);
+  await expect(set("staff", "staff", "player")).rejects.toThrow("propio rol");
+  await expect(set("staff", "player", "admin")).rejects.toThrow(/check/);
+
+  // Without access nothing is visible, and the code does not open the door again.
+  await set("staff", "player", "blocked");
+  for (const t of [...SHARED, ...PRIVATE]) expect(await count("player", `public.${t}`), t).toBe(0);
+  expect(await count("player", "storage.objects")).toBe(0);
+  const { code } = (await as("staff", "select public.team_accounts() as r")).rows[0].r;
+  expect((await as("player", "select public.join_team($1, 'x') as role", [code])).rows[0].role).toBe("blocked");
+  await set("staff", "player", "staff");
+  expect(await count("player", "public.player_notes")).toBe(1);
+  await set("staff", "player", "player");
+
+  const renewed = (await as("staff", "select public.renew_team_code() as code")).rows[0].code;
+  expect(renewed).not.toBe(code);
+});

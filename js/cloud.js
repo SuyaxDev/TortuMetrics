@@ -52,19 +52,45 @@
     if (error.code === "invalid_credentials") throw new Error("Correo o contraseña incorrectos.");
     throw authError(error);
   }
-  // null without session; role is null while the staff has not given one to the account.
+  // null without session; role is null while the account has not joined the team.
   async function account() {
     const { data } = (await client?.auth.getSession()) ?? {};
     if (!data?.session) return null;
-    const rows = await ask(client.from("profiles").select("role").eq("user_id", data.session.user.id));
-    return { id: data.session.user.id, role: rows[0]?.role ?? null };
+    const { id, user_metadata: typed } = data.session.user;
+    const role = (await ask(client.from("profiles").select("role").eq("user_id", id)))[0]?.role ?? null;
+    return { id, role: role === "blocked" ? null : role, blocked: role === "blocked", ...signUpData(typed) };
   }
+  // What the person wrote when creating the account.
+  const signUpData = (typed) => ({ name: String(typed?.nombre ?? ""), code: String(typed?.codigo ?? "") });
+  // Returns true if the account can enter right away, without confirming the email.
+  async function signUp({ name, email, password, code }) {
+    if (!client) throw new Error("No se ha podido cargar la conexión. Revisa internet y recarga la página.");
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: location.origin + location.pathname, data: { nombre: name, codigo: code } },
+    });
+    if (error) throw authError(error);
+    return Boolean(data.session);
+  }
+  // Gives the role of player. The database checks the code.
+  async function join(code, name) {
+    if (!(await ask(client.rpc("join_team", { p_code: code, p_name: name }))))
+      throw new Error("El código del equipo no es correcto. Pide el actual al cuerpo técnico.");
+  }
+  // For the staff
+  const accounts = () => ask(client.rpc("team_accounts"));
+  const setRole = (id, role) => ask(client.rpc("set_role", { p_user: id, p_role: role }));
+  const renewCode = () => ask(client.rpc("renew_team_code"));
   function authError(error) {
     const texts = {
       weak_password: "Esa contraseña es demasiado fácil. Prueba con una más larga.",
       same_password: "La contraseña nueva tiene que ser distinta de la actual.",
       over_email_send_rate_limit: "Se han pedido demasiados correos. Espera un rato y vuelve a intentarlo.",
       over_request_rate_limit: "Demasiados intentos. Espera unos minutos.",
+      signup_disabled: "El registro está cerrado. Avisa al cuerpo técnico.",
+      user_already_exists: "Ya hay una cuenta con ese correo. Entra o recupera tu contraseña.",
+      email_address_invalid: "Ese correo no es válido.",
       email_address_not_authorized: "El envío de correos no está configurado. Avisa al cuerpo técnico.",
     };
     return new Error(texts[error.code] ?? (error.status ? error.message : "No hay conexión con la base de datos."));
@@ -311,6 +337,11 @@
     linkFailed,
     onSignOut,
     account,
+    signUp,
+    join,
+    accounts,
+    setRole,
+    renewCode,
     load,
     names: () => names,
     eventsSince,

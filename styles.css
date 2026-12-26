@@ -628,18 +628,25 @@ dialog {
   width: min(92vw, 340px);
 }
 #login-form,
-#forgot-form {
+#forgot-form,
+#signup-form {
   display: grid;
   gap: 12px;
   max-width: 340px;
   margin: 8vh auto 0;
 }
 #login-form label,
-#forgot-form label {
+#forgot-form label,
+#signup-form label,
+#join-form label,
+#accounts label {
   display: grid;
 }
 #login-form input,
 #forgot-form input,
+#signup-form input,
+#join-form input,
+#accounts input,
 #password-form input {
   background: var(--bg);
   color: var(--ink);
@@ -647,7 +654,8 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-#forgot-sent {
+#forgot-sent,
+#signup-sent {
   max-width: 340px;
   margin: 16px auto 0;
 }
@@ -1215,4 +1223,28 @@ a.plain {
   .topbar .actions {
     order: 2;
   }
+}
+
+#join-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+#accounts {
+  width: min(94vw, 560px);
+}
+#accounts .column {
+  margin: 14px 0;
+}
+#accounts .line {
+  align-items: center;
+}
+#accounts .line span {
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#accounts .line small {
+  display: block;
+  color: var(--muted);
 }

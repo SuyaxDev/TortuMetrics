@@ -154,6 +154,9 @@ export const test = base.extend({
   ],
   db: async ({ workerDb: db }, use) => {
     await db.exec("truncate public.players, public.matches cascade; truncate storage.objects;");
+    await db.exec(`delete from auth.users where email not like '%@example.test' or email like 'new%';
+      delete from public.profiles where user_id = '${USER.noRole}';
+      update public.profiles set role = case user_id when '${USER.player}' then 'player' else 'staff' end;`);
     const slug = (name) =>
       name
         .normalize("NFD")
@@ -167,7 +170,14 @@ export const test = base.extend({
   },
   // Connects a browser context to the local database. Set backend.offline to cut the connection.
   backend: async ({ db }, use) => {
-    const state = { offline: false, requests: [], files: new Set(), passwords: {} };
+    const state = {
+      offline: false,
+      requests: [],
+      files: new Set(),
+      passwords: {},
+      accounts: { ...ACCOUNTS },
+      metadata: {},
+    };
     state.connect = async (context) => {
       await context.route(/^http:\/\/localhost:\d+\/(\?.*)?$/, async (route) => {
         const response = await route.fetch();
@@ -188,7 +198,7 @@ export const test = base.extend({
         state.requests.push(`${request.method()} ${path}`);
         if (path === "/auth/v1/token") {
           const { email, password } = request.postDataJSON();
-          const id = ACCOUNTS[email];
+          const id = state.accounts[email];
           if (!id || password !== (state.passwords[id] ?? PASSWORD))
             return json(400, { code: "invalid_credentials", message: "Invalid login credentials" });
           return json(200, {
@@ -196,8 +206,17 @@ export const test = base.extend({
             refresh_token: "r",
             token_type: "bearer",
             expires_in: 3600,
-            user: { id, email },
+            user: { id, email, user_metadata: state.metadata[id] ?? {} },
           });
+        }
+        if (path === "/auth/v1/signup") {
+          const { email, password, data } = request.postDataJSON();
+          const id = crypto.randomUUID();
+          await db.query("insert into auth.users values ($1, $2)", [id, email]);
+          Object.assign(state.accounts, { [email]: id });
+          state.passwords[id] = password;
+          state.metadata[id] = data;
+          return json(200, { id, email, user_metadata: data, identities: [{}] }); // waits for the confirmation
         }
         if (path === "/auth/v1/recover") {
           state.recovery = { ...request.postDataJSON(), to: new URL(request.url()).searchParams.get("redirect_to") };
@@ -206,7 +225,8 @@ export const test = base.extend({
         if (path === "/auth/v1/user") {
           const id = userOf(request);
           if (request.method() === "PUT") state.passwords[id] = request.postDataJSON().password;
-          return json(200, { id, email: Object.keys(ACCOUNTS).find((k) => ACCOUNTS[k] === id) });
+          const email = Object.keys(state.accounts).find((k) => state.accounts[k] === id);
+          return json(200, { id, email, user_metadata: state.metadata[id] ?? {} });
         }
         if (path === "/auth/v1/logout") return json(204, null);
         if (path.startsWith("/storage/v1/object/sign/photos/"))
@@ -239,9 +259,10 @@ export const test = base.extend({
 });
 export { expect };
 
-// What the link of a recovery email opens.
-export const recoveryLink = (who = "staff") =>
-  `/#access_token=${tokenFor(ACCOUNTS[`${who}@example.test`])}&expires_in=3600&refresh_token=r&token_type=bearer&type=recovery`;
+// What the link of an email opens.
+export const emailLink = (id, type) =>
+  `/#access_token=${tokenFor(id)}&expires_in=3600&refresh_token=r&token_type=bearer&type=${type}`;
+export const recoveryLink = (who = "staff") => emailLink(ACCOUNTS[`${who}@example.test`], "recovery");
 
 export async function signIn(page, who = "staff", password = PASSWORD) {
   await page.getByLabel("Correo", { exact: true }).fill(`${who}@example.test`);

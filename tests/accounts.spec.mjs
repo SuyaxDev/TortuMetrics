@@ -1,4 +1,4 @@
-import { test, expect, recoveryLink, signIn, stored } from "./support/supabase.mjs";
+import { test, expect, emailLink, recoveryLink, signIn, stored } from "./support/supabase.mjs";
 
 test("nothing is visible or requested without an account", async ({ page, backend }) => {
   await page.goto("/#jugadores");
@@ -220,4 +220,98 @@ test("an expired link explains what to do", async ({ page }) => {
   await page.goto("/#error=access_denied&error_code=otp_expired&error_description=x");
   await expect(page.getByRole("alert")).toContainText("ha caducado");
   await expect(page.getByLabel("Correo", { exact: true })).toBeVisible();
+});
+
+const newAccount = async (page, code) => {
+  const form = page.locator("#signup-form");
+  await form.getByLabel("Nombre y apellido").fill("Persona Nueva");
+  await form.getByLabel("Tu correo").fill("new@example.test");
+  await form.getByLabel("Elige una contraseña").fill("una-clave-nueva");
+  if (code) await form.getByLabel("Código del equipo").fill(code);
+  await form.getByRole("button", { name: "Crear mi cuenta" }).click();
+  await expect(page.locator("#signup-sent")).toContainText("confirmar tu cuenta");
+};
+const openAccounts = async (page) => {
+  await page.goto("/#jugadores");
+  await signIn(page);
+  await page.getByRole("button", { name: "Cuentas" }).click();
+  await expect(page.getByLabel("Enlace de invitación")).toBeVisible();
+};
+
+test("an invited person joins as a player and the staff can change the role", async ({
+  page,
+  browser,
+  backend,
+  baseURL,
+}) => {
+  await openAccounts(page);
+  await expect(page.getByLabel("Rol de Ana")).toBeDisabled(); // their own
+  const invitation = await page.getByLabel("Enlace de invitación").inputValue();
+  expect(invitation).toMatch(new RegExp(`^${baseURL}/#registro-[0-9A-F]{10}$`));
+
+  const context = await browser.newContext({ baseURL });
+  await backend.connect(context);
+  const guest = await context.newPage();
+  await guest.goto(invitation);
+  await newAccount(guest);
+  await guest.goto("about:blank");
+  await guest.goto(emailLink(backend.accounts["new@example.test"], "signup"));
+  await expect(guest.getByRole("link", { name: "Equipo" })).toBeVisible();
+  await guest.goto("/#jugadores");
+  await expect(guest.locator("#roster li")).toHaveCount(18);
+  await expect(guest.getByRole("button", { name: "Cuentas" })).toBeHidden();
+
+  // Staff, and then without access.
+  await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page.getByRole("button", { name: "Cuentas" }).click();
+  const role = page.getByLabel("Rol de Persona Nueva");
+  await expect(role).toHaveValue("player");
+  await role.selectOption("Cuerpo técnico");
+  await expect(page.locator("#accounts [role=status]")).toHaveText("Persona Nueva: Cuerpo técnico.");
+  await guest.reload();
+  await expect(guest.getByRole("button", { name: "Cuentas" })).toBeVisible();
+  await role.selectOption("Sin acceso");
+  await expect(page.locator("#accounts [role=status]")).toHaveText("Persona Nueva: Sin acceso.");
+  await guest.reload();
+  await expect(guest.getByRole("heading", { name: "Tu cuenta no tiene acceso" })).toBeVisible();
+  await expect(guest.locator("body")).not.toContainText("Álex Moreno");
+  await context.close();
+});
+
+test("without the right code an account sees nothing until it is written", async ({
+  page,
+  backend,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await newAccount(page, "MALCODIGO1");
+  await page.goto("about:blank");
+  await page.goto(emailLink(backend.accounts["new@example.test"], "signup"));
+  await expect(page.getByRole("alert")).toContainText("El código del equipo no es correcto");
+  await expect(page.getByRole("heading", { name: "Tu cuenta todavía no tiene acceso" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Equipo" })).toBeHidden();
+
+  const context = await browser.newContext({ baseURL });
+  await backend.connect(context);
+  const staff = await context.newPage();
+  staff.on("dialog", (d) => d.accept());
+  await openAccounts(staff);
+  await expect(staff.locator("#accounts")).toContainText("new@example.test");
+  const old = await staff.locator("#accounts strong").textContent();
+  await staff.getByRole("button", { name: "Cambiar código" }).click();
+  await expect(staff.locator("#accounts [role=status]")).toHaveText("Código cambiado.");
+  const code = await staff.locator("#accounts strong").textContent();
+  await context.close();
+
+  const form = page.locator("#join-form");
+  await expect(form.getByLabel("Nombre y apellido")).toHaveValue("Persona Nueva");
+  await form.getByLabel("Código del equipo").fill(old);
+  await form.getByRole("button", { name: "Unirme al equipo" }).click();
+  await expect(page.getByRole("alert")).toContainText("no es correcto");
+  await form.getByLabel("Código del equipo").fill(code);
+  await form.getByRole("button", { name: "Unirme al equipo" }).click();
+  await expect(page.getByRole("link", { name: "Equipo" })).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
 });

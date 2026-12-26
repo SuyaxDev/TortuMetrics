@@ -9,7 +9,7 @@ const STUB = `
   -- Older projects grant everything on new objects: the migrations must take it back.
   alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -32,7 +32,8 @@ export async function createDatabase() {
   for (const file of (await readdir("supabase/migrations")).sort())
     await db.exec(await readFile(`supabase/migrations/${file}`, "utf8"));
   await db.exec(`
-    insert into auth.users values ('${USER.staff}'), ('${USER.player}'), ('${USER.noRole}'), ('${USER.staff2}');
+    insert into auth.users values ('${USER.staff}', 'staff@example.test'), ('${USER.player}', 'player@example.test'),
+      ('${USER.noRole}', 'norole@example.test'), ('${USER.staff2}', 'staff2@example.test');
     insert into public.profiles (user_id, role, display_name) values
       ('${USER.staff}', 'staff', 'Ana'), ('${USER.staff2}', 'staff', 'Berta'), ('${USER.player}', 'player', '');`);
   return db;

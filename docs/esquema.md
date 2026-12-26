@@ -68,7 +68,7 @@ erDiagram
   }
 ```
 
-El diagrama muestra las columnas principales. Falta en él `profiles`, que une cada cuenta con su rol, `staff` o `player`.
+El diagrama muestra las columnas principales. Falta en él `profiles`, que une cada cuenta con su rol: `staff`, `player` o `blocked` (sin acceso).
 
 | Tabla                | Una fila es…                           | La leen los jugadores |
 | -------------------- | -------------------------------------- | --------------------- |
@@ -139,7 +139,7 @@ La web ya usa todo el esquema.
 
 ### 5. El rol, en una tabla que solo edita el cuerpo técnico
 
-Un jugador no puede cambiarse el rol, y una cuenta recién creada no ve nada hasta que alguien le asigna uno. Si el registro quedara abierto por error, quien entrara tampoco vería datos.
+Un jugador no puede cambiarse el rol, y una cuenta recién creada no ve nada hasta que escribe el código del equipo o un técnico le da un rol.
 
 **A cambio:** dar de alta a alguien son dos pasos, crear la cuenta y asignar el rol.
 
@@ -193,6 +193,16 @@ Las tablas y los permisos son SQL normal, guardado en este repositorio. Solo las
 Se descartó Realtime, el aviso instantáneo de Supabase: consultar cada 2 segundos es suficiente, se recupera solo de los cortes y no nos ata más a Supabase.
 
 **A cambio:** hay más consultas durante los partidos, y los números de jugada solo coinciden si todos ven el mismo marcador.
+
+### 14. Registro abierto con código de equipo
+
+Cualquiera puede crear una cuenta, pero solo entra como jugador quien tiene el código. La dirección de la web es pública: si bastara con registrarse, un desconocido vería nombres, fotos y estadísticas.
+
+- El código es aleatorio y está en `private.team`, que no se puede leer desde la web. Lo comprueba la función `join_team`, que solo da el rol de jugador.
+- `team_accounts`, `set_role` y `renew_team_code` comprueban antes que quien llama es técnico. Nadie puede cambiar su propio rol.
+- `blocked` existe para quitar el acceso a alguien que ya conoce el código.
+
+**A cambio:** el código se puede reenviar. Hay que mirar de vez en cuando la lista de cuentas y cambiarlo si se filtra. No entra en las copias: un proyecto recuperado genera otro.
 
 ## Límites que conviene conocer
 

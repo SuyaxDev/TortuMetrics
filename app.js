@@ -236,6 +236,7 @@
         notify: message,
       });
       window.Team.liveReady();
+      $("open-accounts").onclick = () => window.Accounts.open(account.id);
     },
     () => message("ok", "Contraseña cambiada."),
   );
