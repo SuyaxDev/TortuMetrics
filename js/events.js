@@ -1,8 +1,13 @@
-/* A match is stored as events (action, point, set_end, rotation). This turns them into the match the
+/* A match is stored as events (action, point, set_end, rotation, lineup, sub). This turns them into the match the
    interface uses, and back. Pure functions: no storage, no interface. */
 (function (root) {
   const MAX_SETS = 5;
   const scores = (sets) => sets.map((s) => s.join("-")).join(" ");
+
+  // A lineup goes in rotation order from the setter; "rotation" is the zone of the setter.
+  // zones: who is in zones 1 to 6. lineupOf: the way back.
+  const zones = (lineup, rotation) => lineup.map((_, zone) => lineup[(zone - rotation + 7) % 6]);
+  const lineupOf = (inZones, rotation) => inZones.map((_, i) => inZones[(rotation - 1 + i) % 6]);
 
   /* Replays points, sets and rotations, given in the order they were saved. The result depends on the set and
      the rally of each event, not on when it arrived: people without connection send theirs later. */
@@ -32,6 +37,13 @@
         }
         if (e.rotation) m.rotation = e.rotation;
         if (typeof e.serving === "boolean") m.serving = e.serving;
+        if (e.kind === "lineup" && e.lineup) {
+          m.lineup = [...e.lineup];
+          m.starters = { set: number, zones: zones(e.lineup, e.rotation) };
+        }
+        // Two people logging the same substitution: the second time the player is no longer there.
+        if (e.kind === "sub" && m.lineup?.includes(e.player_out) && !m.lineup.includes(e.player_id))
+          m.lineup[m.lineup.indexOf(e.player_out)] = e.player_id;
         if (e.kind !== "point") return;
         counted.set(e.rally, e.won);
         m.rallies.push({ set: number, r: m.rotation, serving: m.serving, won: e.won });
@@ -90,5 +102,5 @@
     if (m.live) out.push({ kind: "rotation", rotation: m.rotation, serving: m.serving });
     return out;
   }
-  root.Events = { fromRecord, actionsOf, timelineOf };
+  root.Events = { zones, lineupOf, fromRecord, actionsOf, timelineOf };
 })(window);

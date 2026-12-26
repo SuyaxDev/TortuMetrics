@@ -39,8 +39,10 @@ erDiagram
   match_events {
     uuid id PK
     text match_id FK
-    text kind "action, point, set_end, rotation"
+    text kind "action, point, set_end, rotation, lineup, sub"
     text player_id FK
+    text player_out FK
+    textarray lineup
     text skill
     smallint action_index
     smallint amount
@@ -203,6 +205,15 @@ Cualquiera puede crear una cuenta, pero solo entra como jugador quien tiene el c
 - `blocked` existe para quitar el acceso a alguien que ya conoce el código.
 
 **A cambio:** el código se puede reenviar. Hay que mirar de vez en cuando la lista de cuentas y cambiarlo si se filtra. No entra en las copias: un proyecto recuperado genera otro.
+
+### 15. Los 6 en pista como anotaciones del partido
+
+La alineación (`lineup`) y los cambios (`sub`) son filas de `match_events`, como los puntos. Se anulan igual y llegan a todos los que anotan.
+
+- La alineación se guarda en orden de rotación desde el colocador. Con la zona del colocador se sabe la de todos, así que rotar no guarda nada nuevo.
+- Un cambio guarda quién entra y quién sale, no los 6. Dos personas pueden hacer cambios distintos a la vez sin pisarse, y el mismo cambio repetido no hace nada.
+
+**A cambio:** la copia que se descarga desde la web no incluye la alineación. Al restaurar un partido en juego hay que volver a elegir a los 6. La copia automática sí la incluye.
 
 ## Límites que conviene conocer
 

@@ -33,6 +33,7 @@ Los archivos están en `supabase/migrations/`. Hay que ejecutarlos **todos, de u
 | `20261226120000_shared_data.sql`       | Añade lo que usa la web para leer y guardar                                 |
 | `20261227000000_several_loggers.sql`   | Permite que varias personas anoten el mismo partido                         |
 | `20261228000000_self_registration.sql` | Permite crear cuentas con el código del equipo y cambiar roles desde la web |
+| `20261229000000_lineups.sql`           | Guarda los 6 en pista y los cambios de cada partido                         |
 
 1. Abre el archivo y copia todo su contenido.
 2. En **SQL Editor**, crea una consulta nueva, pégalo y pulsa **Run**. Si avisa de que la consulta es delicada, es normal: cambia permisos.
@@ -95,6 +96,16 @@ Cada persona entra con su propia cuenta de técnico. Una empieza el partido y a 
 2. **El marcador es común.** Si dos personas dan el mismo punto a la vez, cuenta una sola vez. Si se lo dan a equipos distintos, sale un aviso y hay que anular el equivocado en **Últimas anotaciones**.
 3. **Sin conexión se puede seguir anotando.** No cierres la sesión ni borres los datos del navegador hasta que desaparezca el aviso de cambios por enviar. Si cierras la página, ábrela después con conexión en el mismo móvil y se enviarán.
 4. **Finaliza una sola persona,** cuando nadie tenga cambios por enviar. El partido se cierra para todos.
+
+### Los 6 en pista
+
+1. **Al empezar cada set,** toca a los 6 por orden de zona, de la 1 a la 6, y pulsa **Guardar los 6**. En los sets siguientes salen ya puestos los que empezaron el anterior. Con que lo haga una persona, les aparece a todas.
+2. **Durante el set,** toca al jugador en la pista y después la acción. Al recuperar el saque, la pista rota sola y avisa con «Hemos rotado».
+3. **Para un cambio,** pulsa **Cambio**, toca a quien sale y después a quien entra.
+4. **El líbero** está siempre debajo de la pista, sin hacer cambios. Para eso, su posición en la plantilla debe ser «Líbero».
+5. **Si la pista no coincide,** usa las flechas de **Rotación**, o **Corregir pista** para elegir otra vez a los 6. Un cambio equivocado se quita con **Anular**.
+
+Con **Ahora no** se anota con toda la plantilla, como antes. La rotación (R1 a R6) es la zona en la que está el colocador.
 
 ### Completar un partido más tarde
 

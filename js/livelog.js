@@ -170,7 +170,7 @@
     const rows = events.map((e) => ({
       id: crypto.randomUUID(),
       set_number,
-      ...(e.kind === "point" || e.kind === "rotation" ? { rally: match.rally } : {}),
+      ...(e.kind === "action" || e.kind === "set_end" ? {} : { rally: match.rally }),
       occurred_at,
       created_by: user,
       ...e,
