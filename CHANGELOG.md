@@ -45,10 +45,11 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 | T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Hecha                                                                      |
 | T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Hecha; falta probar con varios móviles                                     |
 | T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Hecha                                                                      |
-| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Preparada; falta publicarla y probar cada rol                              |
+| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Publicada; falta probar un partido con dos móviles                         |
 | T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
 | T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Hecha; falta configurar el correo en Supabase                              |
-| T15 | Crear la cuenta con el código del equipo y cambiar roles desde la web                                                         | T5, T14    | Hecha; falta ejecutar la cuarta migración y abrir el registro              |
+| T15 | Crear la cuenta con el código del equipo y cambiar roles desde la web                                                         | T5, T14    | Hecha                                                                      |
+| T16 | Tarjeta del MVP de la semana para historias de Instagram                                                                      | T11        | Hecha; falta probar «Compartir» en móviles reales                          |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -95,8 +96,9 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Tarjeta del MVP de la semana (T16): la abre cualquiera desde la portada, suma los partidos de la semana y destaca la valoración. Los textos quedan dentro de la zona que Instagram no tapa, también en la tarjeta de un partido. Sin probar en móviles reales.
 - Registro desde la web (T15): con el enlace de invitación se entra como jugador, y sin el código no se ve nada. En «Cuentas», el cuerpo técnico cambia roles, quita accesos y renueva el código.
-- Cuarta migración, `20261228000000_self_registration.sql`: **falta ejecutarla en Supabase**. Comprobado en local que las copias siguen funcionando con ella.
+- Cuarta migración, `20261228000000_self_registration.sql`: ejecutada en Supabase. El equipo ha probado la invitación con una cuenta real. Comprobado en local que las copias siguen funcionando con ella.
 - Publicada la web en Vercel (T10). Comprobado que sirve la última versión, que las cabeceras de seguridad están activas y que un visitante no lee ninguna tabla. Falta probar cada rol con móviles reales.
 - Partidos incompletos (T12): aviso en la portada, y se completan después entre varios sin cambiar el marcador. Corregir un partido en el formulario conserva lo que otra persona haya anotado mientras tanto.
 - Contraseñas (T14): se pueden cambiar desde la web y recuperar con un enlace por correo. Probado con un Supabase simulado, sin enviar correos reales.

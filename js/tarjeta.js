@@ -17,17 +17,25 @@
       img.onerror = () => done(null);
       img.src = src;
     });
+  const decimal = (n) => n.toFixed(1).replace(".", ",");
+  const scored = (j) => ["saque", "ataque", "bloqueo"].reduce((a, k) => a + (j[k]?.[0] || 0), 0);
+  // Each one gets the actions of the player and the rating that decides the MVP.
   const DATA = [
-    ["Puntos", (j) => ["saque", "ataque", "bloqueo"].reduce((a, k) => a + (j[k]?.[0] || 0), 0)],
+    ["Valoración", (_j, note) => decimal(note)],
+    ["Puntos", scored],
     ["Defensas", (j) => (j.defensa?.[0] || 0) + (j.defensa?.[1] || 0)],
     ["Saques directos", (j) => j.saque?.[0] || 0],
     ["Bloqueos", (j) => j.bloqueo?.[0] || 0],
     ["Colocaciones", (j) => j.colocacion?.[0] || 0],
   ];
 
-  function draw(canvas, { match, player, image, big, badge }) {
+  // Instagram covers the top and the bottom of a story: nothing important goes outside this area.
+  const TOP = 250,
+    BOTTOM = 1670;
+
+  function draw(canvas, { card, entry, image, big, badge }) {
     const c = canvas.getContext("2d"),
-      j = match.jugadores[player.id];
+      { player, actions, note } = entry;
     const text = (t, x, y, size, color = "#fff", max = 960, align = "left") => {
       c.font = `italic 800 ${size}px ${FONT}`;
       c.fillStyle = color;
@@ -40,126 +48,138 @@
       points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
       c.fill();
     };
+    // A rectangle with slanted sides.
+    const band = (color, x1, x2, y, height, left = 0, right = 0) =>
+      box(color, [
+        [x1, y],
+        [x2, y],
+        [x2 - right, y + height],
+        [x1 - left, y + height],
+      ]);
     const bg = c.createLinearGradient(0, 0, 0, 1920);
     bg.addColorStop(0, "#14523f");
     bg.addColorStop(1, "#070b18");
-    box(bg, [
-      [0, 0],
-      [1080, 0],
-      [1080, 1920],
-      [0, 1920],
-    ]);
+    band(bg, 0, 1080, 0, 1920);
     if (image) {
-      const s = Math.max(1080 / image.width, 1200 / image.height);
+      const s = Math.max(1080 / image.width, 1060 / image.height);
       c.drawImage(
         image,
         (1080 - image.width * s) / 2,
-        (1200 - image.height * s) * 0.2,
+        (1060 - image.height * s) * 0.2,
         image.width * s,
         image.height * s,
       );
+      // Keeps the white text at the top readable on a bright photo.
+      const shade = c.createLinearGradient(0, 0, 0, 560);
+      shade.addColorStop(0, "rgba(7,11,24,0.75)");
+      shade.addColorStop(0.7, "rgba(7,11,24,0.55)");
+      shade.addColorStop(1, "rgba(7,11,24,0)");
+      band(shade, 0, 1080, 0, 560);
     } else {
-      // camiseta con nombre y dorsal
-      box("#12a37a", [
-        [350, 260],
-        [730, 260],
-        [980, 420],
-        [890, 610],
-        [790, 550],
-        [790, 1120],
-        [290, 1120],
-        [290, 550],
-        [190, 610],
-        [100, 420],
-      ]);
-      text(player.nombre.split(" ").slice(1).join(" ") || player.nombre, 540, 500, 62, "#fff", 450, "center");
-      text(player.dorsal || "", 540, 870, 340, "#fff", 450, "center");
+      // Shirt with the name and the number
+      const shirt = [
+        [350, 0],
+        [730, 0],
+        [980, 160],
+        [890, 350],
+        [790, 290],
+        [790, 860],
+        [290, 860],
+        [290, 290],
+        [190, 350],
+        [100, 160],
+      ];
+      box(
+        "#12a37a",
+        shirt.map(([x, y]) => [540 + (x - 540) * 0.68, TOP + 190 + y * 0.68]),
+      );
+      text(player.nombre.split(" ").slice(1).join(" ") || player.nombre, 540, 605, 44, "#fff", 310, "center");
+      text(player.dorsal || "", 540, 830, 220, "#fff", 310, "center");
     }
-    const fade = c.createLinearGradient(0, 850, 0, 1200);
+    const fade = c.createLinearGradient(0, 700, 0, 1040);
     fade.addColorStop(0, "rgba(7,11,24,0)");
     fade.addColorStop(1, "#070b18");
-    box(fade, [
-      [0, 850],
-      [1080, 850],
-      [1080, 1920],
-      [0, 1920],
-    ]);
+    band(fade, 0, 1080, 700, 1220);
     if (badge) {
-      box("#f59e42", [
-        [60, 70],
-        [560, 70],
-        [535, 150],
-        [60, 150],
-      ]);
-      text("MVP del partido", 85, 130, 58, "#070b18", 440);
+      band("#f59e42", 60, 600, TOP, 84, 0, 25);
+      text(card.title, 85, TOP + 63, 58, "#070b18", 470);
     }
-    text(match.fecha.split("-").reverse().join("/"), 65, 205, 40);
-    text(TEAM, 1020, 130, 48, "#fff", 400, "right");
+    text(card.when, 65, TOP + 138, 40);
+    text(TEAM, 1020, TOP + 60, 48, "#fff", 380, "right");
     const [first, ...rest] = player.nombre.split(" ");
-    text(`${first}  ·  ${player.posicion || ""}`, 65, 1210, 56, "#f59e42");
-    text(rest.join(" ") || first, 60, 1340, 132);
-    box("#f59e42", [
-      [65, 1370],
-      [760, 1370],
-      [750, 1382],
-      [65, 1382],
-    ]);
-    text(DATA[big][1](j), 55, 1630, 270, "#f59e42", 420);
-    text(DATA[big][0], 65, 1695, 46, "#fff", 420);
-    DATA.map((d, i) => [d[0], d[1](j), i])
-      .filter((d) => d[2] !== big)
-      .slice(0, 4)
-      .forEach(([label, value], row) => {
-        const y = 1420 + row * 76;
-        box("#161d31", [
-          [520, y],
-          [1020, y],
-          [1008, y + 62],
-          [508, y + 62],
-        ]);
-        text(label, 540, y + 46, 40, "#c6cde0", 360);
-        text(value, 995, y + 48, 50, "#fff", 90, "right");
-      });
-    box("#12a37a", [
-      [60, 1740],
-      [430, 1740],
-      [410, 1840],
-      [60, 1840],
-    ]);
-    box("#fff", [
-      [440, 1740],
-      [650, 1740],
-      [630, 1840],
-      [420, 1840],
-    ]);
-    box("#3a4361", [
-      [660, 1740],
-      [1020, 1740],
-      [1020, 1840],
-      [640, 1840],
-    ]);
-    text(TEAM, 235, 1808, 50, "#fff", 320, "center");
-    text(`${match.favor}-${match.contra}`, 535, 1820, 84, "#070b18", 190, "center");
-    text(match.rival, 840, 1808, 50, "#fff", 320, "center");
-    text(match.parciales || "", 65, 1890, 34, "#8791ab");
+    text([first, player.posicion].filter(Boolean).join("  ·  "), 65, 1010, 56, "#f59e42");
+    text(rest.join(" ") || first, 60, 1132, 124);
+    band("#f59e42", 65, 760, 1160, 12, 0, 10);
+    text(DATA[big][1](actions, note), 55, 1390, 230, "#f59e42", 420);
+    text(DATA[big][0], 65, 1480, 46, "#fff", 420);
+    DATA.filter((_, i) => i !== big).forEach(([label, get], row) => {
+      const y = 1196 + row * 62;
+      band("#161d31", 520, 1020, y, 52, 12, 12);
+      text(label, 540, y + 39, 36, "#c6cde0", 350);
+      text(get(actions, note), 995, y + 41, 44, "#fff", 100, "right");
+    });
+    band("#12a37a", 60, 430, 1530, 96, 0, 20);
+    band("#fff", 440, 650, 1530, 96, 20, 20);
+    band("#3a4361", 660, 1020, 1530, 96, 20, 0);
+    text(TEAM, 235, 1595, 48, "#fff", 320, "center");
+    text(card.result, 535, 1606, 78, "#070b18", 180, "center");
+    text(card.rival, 840, 1595, 48, "#fff", 320, "center");
+    text(card.detail || "", 65, BOTTOM - 4, 34, "#8791ab");
   }
 
+  const day = (iso) => iso.split("-").reverse().join("/");
   function open(match, players) {
-    const rated = players
+    const entries = players
       .filter((p) => match.jugadores[p.id])
-      .map((p) => ({
-        p,
-        note: root.Ratings.match(p.id, match),
-        pts: DATA[0][1](match.jugadores[p.id]),
-      }))
-      .sort((a, b) => b.note - a.note || b.pts - a.pts);
-    if (!rated.length) return alert("Todavía no hay acciones anotadas.");
+      .map((p) => ({ player: p, note: root.Ratings.match(p.id, match), actions: match.jugadores[p.id] }))
+      .sort((a, b) => b.note - a.note || scored(b.actions) - scored(a.actions));
+    show({
+      title: "MVP del partido",
+      when: day(match.fecha),
+      result: `${match.favor}-${match.contra}`,
+      rival: match.rival,
+      detail: match.parciales,
+      file: `mvp-${match.fecha}.png`,
+      entries,
+    });
+  }
 
-    const state = { match, player: rated[0].p, image: null, big: 0, badge: true };
+  // week: its matches. ranked: the players from best to worst, with their rating of the week.
+  function openWeek(week, ranked) {
+    const days = week.map((m) => m.fecha).sort(),
+      last = days.at(-1);
+    const wins = week.filter((m) => m.favor > m.contra).length;
+    const one = week.length === 1;
+    show({
+      title: "MVP de la semana",
+      when: one || days[0] === last ? day(last) : `${day(days[0]).slice(0, 5)} - ${day(last)}`,
+      result: one ? `${week[0].favor}-${week[0].contra}` : `${wins}V ${week.length - wins}D`,
+      rival: one ? week[0].rival : `${week.length} partidos`,
+      detail: one ? week[0].parciales : week.map((m) => m.rival).join(" · "),
+      file: `mvp-semana-${last}.png`,
+      entries: ranked.map(({ p, note }) => ({ player: p, note, actions: added(week, p.id) })),
+    });
+  }
+  // The actions of a player in several matches.
+  function added(matches, id) {
+    const sum = {};
+    matches.forEach((m) =>
+      Object.entries(m.jugadores[id] ?? {}).forEach(([skill, counts]) =>
+        counts.forEach((n, i) => ((sum[skill] ||= [])[i] = (sum[skill][i] || 0) + n)),
+      ),
+    );
+    return sum;
+  }
+
+  function show(card) {
+    const { entries } = card;
+    if (!entries.length) return alert("Todavía no hay acciones anotadas.");
+
+    const state = { card, entry: entries[0], image: null, big: 0, badge: true };
     const canvas = Object.assign(h("canvas"), { width: 1080, height: 1920 });
     canvas.setAttribute("role", "img");
     const paint = () => {
-      canvas.setAttribute("aria-label", `Tarjeta de ${state.player.nombre}`);
+      canvas.setAttribute("aria-label", `Tarjeta de ${state.entry.player.nombre}`);
       draw(canvas, state);
     };
     const chips = h("div", "row");
@@ -167,7 +187,7 @@
       chips.replaceChildren(
         ...DATA.map(([label, get], i) => {
           const b = btn(
-            `${get(match.jugadores[state.player.id])} ${label}`,
+            `${get(state.entry.actions, state.entry.note)} ${label}`,
             i === state.big ? "solid" : "plain",
             () => {
               state.big = i;
@@ -187,21 +207,21 @@
       state.image = image;
       paint();
     };
-    const choose = (player) => {
-      state.player = player;
+    const choose = (entry) => {
+      state.entry = entry;
       state.image = null;
       paintChips();
       paint();
-      setImage(player.fotoUrl || "");
+      setImage(entry.player.fotoUrl || "");
     };
     const select = h(
       "select",
       "",
-      rated.map(({ p }, i) => new Option(`${p.dorsal || "–"} · ${p.nombre}${i ? "" : " (MVP)"}`, i)),
+      entries.map(({ player: p }, i) => new Option(`${p.dorsal || "–"} · ${p.nombre}${i ? "" : " (MVP)"}`, i)),
     );
     select.onchange = () => {
       state.badge = check.checked = select.value === "0";
-      choose(rated[select.value].p);
+      choose(entries[select.value]);
     };
     const check = Object.assign(h("input"), { type: "checkbox", checked: true });
     check.onchange = () => {
@@ -218,7 +238,7 @@
 
     const error = h("p", "hint");
     error.setAttribute("role", "alert");
-    const name = `mvp-${match.fecha}.png`;
+    const name = card.file;
     const toFile = () =>
       new Promise((done, fail) => {
         try {
@@ -255,7 +275,7 @@
       h(
         "div",
         "bar",
-        h("div", "", h("h2", "", "Tarjeta del MVP"), h("p", "hint", "Lista para subir a stories de Instagram.")),
+        h("div", "", h("h2", "", "Tarjeta del MVP"), h("p", "hint", "Pulsa Compartir y elige Instagram → Historia.")),
         btn("×", "plain", () => dialog.close()),
       ),
       h(
@@ -266,9 +286,13 @@
           "div",
           "column",
           h("label", "", "Jugador", select),
-          h("label", "check", check, " Poner «MVP del partido»"),
+          h("label", "check", check, ` Poner «${card.title}»`),
           h("label", "solid photo-btn", "📷 Poner foto", file),
-          h("p", "hint", "Queda mejor con una sola persona y buena luz. La foto no se sube a ningún sitio."),
+          h(
+            "p",
+            "hint",
+            "Para que se vea nítida, pon una foto del móvil: la de la ficha es pequeña. No se sube a ningún sitio.",
+          ),
           h("p", "", "Dato en grande"),
           chips,
           error,
@@ -279,8 +303,8 @@
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
-    choose(state.player);
+    choose(state.entry);
     document.fonts?.load(`italic 800 60px "Barlow Condensed"`).then(paint, () => {});
   }
-  root.MvpCard = { open };
+  root.MvpCard = { open, openWeek };
 })(window);
