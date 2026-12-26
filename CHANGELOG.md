@@ -32,22 +32,22 @@ Estados: `Pendiente`, `En curso` (con enlace al PR) y `Hecha`. Los ID no se reut
 
 ### Primera versión
 
-| ID  | Tarea                                                                                                                         | Depende de | Estado                                                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
-| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                                  | —          | En curso: falta confirmar la protección de `main`                                           |
-| T2  | Pruebas de la app inicial y corrección de lo que falle                                                                        | T1         | Hecha                                                                                       |
-| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                                      | T2         | Hecha                                                                                       |
-| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                                       | T11        | Hecha                                                                                       |
-| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                               | T1         | Hecha; los roles se probarán con cuentas reales en T5                                       |
-| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                           | T3, T4     | En curso: probado en local; falta ejecutar la segunda migración y entrar con cuentas reales |
-| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                                          |
-| T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                                      |
-| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Pendiente                                                                                   |
-| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                                                                   |
-| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                                   |
-| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Pendiente                                                                                   |
-| T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | Pendiente                                                                                   |
-| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Pendiente                                                                                   |
+| ID  | Tarea                                                                                                                         | Depende de | Estado                                                                     |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------- |
+| T1  | Repositorio: Git, `.gitignore`, GitHub, protección de `main`                                                                  | —          | En curso: falta confirmar la protección de `main`                          |
+| T2  | Pruebas de la app inicial y corrección de lo que falle                                                                        | T1         | Hecha                                                                      |
+| T11 | Integrar `1.zip`: diseño oscuro, portada, ficha, directo, vista de lectura y tarjeta MVP                                      | T2         | Hecha                                                                      |
+| T3  | ID fijo por jugador, con migración de los partidos guardados por nombre                                                       | T11        | Hecha                                                                      |
+| T4  | Supabase: tablas, roles y permisos (RLS), con pruebas de acceso                                                               | T1         | Hecha; los roles se probarán con cuentas reales en T5                      |
+| T5  | Cuentas y datos compartidos. Sustituye el acceso `admin`/`admin` y «Publicar datos»                                           | T3, T4     | Hecha y en uso; falta probar con una cuenta de jugador en el proyecto real |
+| T6  | Notas: base por fundamento, efecto de los partidos, ajustes manuales y MVP de la semana                                       | T3         | Hecha; valores y pesos por revisar                                         |
+| T7  | Parciales por set                                                                                                             | —          | Hecha, incluida en T11                                                     |
+| T8  | Apuntes privados, traslado del campo `nota` y notas tácticas                                                                  | T5         | Pendiente                                                                  |
+| T9  | Directo con varios anotadores y resistente a cortes de conexión                                                               | T5         | Pendiente                                                                  |
+| T12 | Partidos en diferido: marcar como incompleto, completar, corregir y avisar en la portada                                      | T9         | Pendiente                                                                  |
+| T10 | Vercel: vistas previas con datos ficticios; publicación, Lighthouse y prueba con cada rol al final                            | T5 a T14   | Pendiente                                                                  |
+| T13 | Copias de seguridad automáticas de Supabase, en un repositorio **privado** aparte. Incluir las fotos y probar la recuperación | T5         | En marcha; falta el simulacro de recuperación en un proyecto nuevo         |
+| T14 | Cambiar y recuperar la contraseña desde la web                                                                                | T5         | Pendiente                                                                  |
 
 **En paralelo:** T4 puede avanzar junto a T11 y T3; T6 junto a T5; T8 junto a T9.
 
@@ -78,7 +78,7 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 - El directo se actualiza cada 10 segundos y está pensado para un único anotador (T9).
 - Sin conexión, el directo reintenta solo mientras la página siga abierta (T9). El resto de cambios avisan de que no se han guardado.
 - Las cuentas y contraseñas se gestionan desde el panel de Supabase (T14).
-- Las copias no incluyen las fotos (T13).
+- «Descargar copia» no incluye las fotos ni las cuentas. Las copias automáticas sí (T13).
 - «Deshacer» deja de estar disponible al recargar la página (T9).
 - Mientras un jugador no tenga nota base, se usa 50 en cada fundamento.
 - Los apuntes se guardan al importar la columna `nota`, pero la web aún no los muestra (T8).
@@ -88,6 +88,8 @@ Cada acción y cada punto se guarda como un registro propio, con ID único, auto
 
 ### 26/12/2026: revisión del alcance
 
+- Puestas en marcha las copias automáticas (T13). La primera, con los datos reales, terminó bien. Cada noche se copian datos, cuentas y fotos, y cada copia se comprueba recuperándola en una base de datos temporal. Están en un repositorio privado aparte, `tortu-copias`.
+- Ejecutada la segunda migración en el proyecto de Supabase. Comprobado que un visitante no puede leer ni guardar nada.
 - Conectada la web a Supabase (T5): acceso con correo y contraseña, permisos según el rol, y plantilla, partidos, ajustes y fotos compartidos. Desaparece `admin`/`admin`.
 - El directo guarda cada acción por separado, permite seguirlo desde otros dispositivos y reintenta si se corta la conexión.
 - Segunda migración, `20261226120000_shared_data.sql`: guarda partidos, plantillas y copias en una sola operación.
