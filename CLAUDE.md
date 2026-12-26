@@ -62,7 +62,7 @@ Después, sigue el [flujo de trabajo](#flujo-de-trabajo).
 ## Estado y destino
 
 - **Hoy:** web estática con cuentas y datos compartidos en Supabase, directo entre varios anotadores, partidos incompletos y tarjeta MVP.
-- **Pendiente:** publicar en Vercel y probar con cuentas y móviles reales ([docs/puesta-en-marcha.md](docs/puesta-en-marcha.md)).
+- **Publicada** en https://tortumetrics.vercel.app. **Pendiente:** probar un partido con dos móviles reales ([docs/puesta-en-marcha.md](docs/puesta-en-marcha.md)).
 - **Despliegue:** Vercel, sin build. Esta carpeta es la raíz del repositorio. Solo se publica `main`; las demás ramas no, porque usarían los datos reales.
 
 No des por hecho que algo acordado ya existe: compruébalo en el código y en el `CHANGELOG.md`.
@@ -87,7 +87,7 @@ HTML, CSS y JavaScript sin framework ni módulos ES. Cada archivo de `js/` es un
 | `js/cuentas.js`     | `Accounts`    | Roles y enlace de invitación, para el cuerpo técnico                                                     |
 | `js/vistas.js`      | `Views`       | Portada, MVP de la semana, ficha y temporadas                                                            |
 | `js/directo.js`     | `Live`        | Anotación en directo y vista de solo lectura de un partido                                               |
-| `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP para stories, dibujada en un canvas                                                       |
+| `js/tarjeta.js`     | `MvpCard`     | Tarjeta de MVP (partido o semana) para stories, en un canvas                                             |
 | `js/equipo.js`      | `Team`        | Partidos, copias, repintado del directo y navegación (`#equipo`, `#jugadores`, `#partidos`, `#ver-<id>`) |
 | `app.js`            | ninguno       | Arranque, recarga de datos, lista y ficha de jugadores                                                   |
 

@@ -12,7 +12,7 @@ Para desarrollar, empieza por [CLAUDE.md](CLAUDE.md). Objetivos y tareas: [CHANG
 
 ## Apartados
 
-- **Equipo** (`#equipo`): resumen de la temporada, MVP de la semana y últimos partidos.
+- **Equipo** (`#equipo`): resumen de la temporada, MVP de la semana, con su tarjeta para Instagram, y últimos partidos.
 - **Jugadores** (`#jugadores`): ficha con estadísticas y radar de cada jugador. El cuerpo técnico ve además sus apuntes privados.
 - **Partidos** (`#partidos`): anotación en directo, alta a mano o desde Excel, partidos por completar y copias.
 

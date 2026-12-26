@@ -120,3 +120,60 @@ test("a full backup restores squad, matches and adjustments", async ({ page }) =
   await page.getByRole("link", { name: "Jugadores", exact: true }).click();
   await expect(row(page, "Saque")).toContainText("72,2");
 });
+
+test("the MVP of the week has a card for Instagram, also for the players", async ({
+  page,
+  browser,
+  backend,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await signIn(page);
+  await expect(page.getByRole("link", { name: "Equipo", exact: true })).toBeVisible();
+  const match = (id, fecha, jugadores) => ({
+    id,
+    fecha,
+    rival: `Rival ${id}`,
+    lugar: "Local",
+    favor: 3,
+    contra: 0,
+    jugadores,
+  });
+  await addMatch(
+    page,
+    match("a", "2026-12-15", { "bruno-vidal": { defensa: [6, 0, 0] }, "alex-moreno": { ataque: [5, 0, 0, 0] } }),
+  );
+  await addMatch(page, match("b", "2026-12-20", { "bruno-vidal": { defensa: [30, 0, 0] } }));
+
+  const context = await browser.newContext({ baseURL });
+  await backend.connect(context);
+  const player = await context.newPage();
+  await player.goto("/");
+  await signIn(player, "player");
+  await player.getByRole("button", { name: "Tarjeta para Instagram" }).click();
+  const dialog = player.getByRole("dialog");
+  await expect(dialog.getByLabel("Jugador")).toContainText("(MVP)");
+  await expect(dialog).toContainText("Poner «MVP de la semana»");
+  // Both matches are added up, and what stands out is the rating, not the points.
+  const mvp = await dialog.getByLabel("Jugador").locator("option").first().textContent();
+  expect(mvp).toContain("Bruno Vidal");
+  await expect(dialog.getByRole("button", { name: "36 Defensas" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Valoración/ })).toHaveAttribute("aria-pressed", "true");
+  const download = player.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Descargar", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("mvp-semana-2026-12-20.png");
+  const size = await player.locator("canvas").evaluate((c) => [c.width, c.height]);
+  expect(size).toEqual([1080, 1920]);
+
+  // On a phone the image goes to the share menu.
+  const shared = await player.evaluate(async () => {
+    let files;
+    navigator.canShare = () => true;
+    navigator.share = async (data) => (files = data.files);
+    [...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Compartir").click();
+    while (!files) await new Promise((r) => setTimeout(r, 20));
+    return [files[0].name, files[0].type, files[0].size > 10000];
+  });
+  expect(shared).toEqual(["mvp-semana-2026-12-20.png", "image/png", true]);
+  await context.close();
+});

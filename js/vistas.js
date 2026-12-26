@@ -72,7 +72,7 @@
       })
       .filter((x) => x.n > 0);
     if (rated.some((x) => x.n >= 5)) rated = rated.filter((x) => x.n >= 5);
-    return rated.sort((a, b) => b.note - a.note || b.pts - a.pts)[0];
+    return rated.sort((a, b) => b.note - a.note || b.pts - a.pts); // the first one is the MVP
   }
 
   // Seasons with matches or adjustments, most recent first.
@@ -109,9 +109,9 @@
     );
 
     const mvp = h("aside", "panel mvp", h("h2", "", "MVP de la semana"));
-    const best = list.length && weeklyMvp(list, players);
-    if (best) {
-      const { p, r, note, pts, week } = best;
+    const ranked = list.length ? weeklyMvp(list, players) : [];
+    if (ranked.length) {
+      const { p, r, note, pts, week } = ranked[0];
       mvp.append(
         photo(p, "mvp-photo"),
         h("h3", "", p.nombre),
@@ -120,6 +120,10 @@
         ...stats.map((s) =>
           h("div", "line", h("span", "", s.label), h("b", "", r.actions[s.key] ? change(r.effects[s.key]) : "—")),
         ),
+        Object.assign(h("button", "solid", "Tarjeta para Instagram"), {
+          type: "button",
+          onclick: () => root.MvpCard.openWeek(week, ranked),
+        }),
       );
     } else mvp.append(h("p", "hint", "Aparecerá al grabar el primer partido."));
 
